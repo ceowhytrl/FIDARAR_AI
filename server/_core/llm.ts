@@ -230,7 +230,7 @@ const resolveProvider = (): AiProvider | null => {
     return {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
       apiKey: ENV.geminiApiKey,
-      model: ENV.aiModel || "gemini-2.5-flash",
+      model: ENV.aiModel || "gemini-3.5-flash-lite",
       name: "Google Gemini",
     };
   }
