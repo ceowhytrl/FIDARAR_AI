@@ -186,7 +186,7 @@ Would you like me to:
   // Auto-scroll to bottom
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollIntoView({ behavior: "smooth" });
+      const box = scrollRef.current.parentElement; if (box) box.scrollTop = box.scrollHeight;
     }
   }, [session?.messages]);
 

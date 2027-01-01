@@ -26,8 +26,8 @@ export function Payment() {
   const historyQuery = trpc.sslcommerzPayment.getTransactionHistory.useQuery(undefined, { retry: false });
 
   const notEnabledMessage = t(
-    "Payments are not enabled yet. Plans will appear here once payment is set up.",
-    "পেমেন্ট এখনো চালু হয়নি। পেমেন্ট সেটআপ হলে প্ল্যানগুলো এখানে দেখা যাবে।"
+    "Payments are not enabled yet. You can see the plans below; buying opens once payment is set up.",
+    "পেমেন্ট এখনো চালু হয়নি। নিচে প্ল্যানগুলো দেখতে পারো; পেমেন্ট সেটআপ হলে কেনা যাবে।"
   );
 
   const createPaymentMutation = trpc.sslcommerzPayment.createPaymentRequest.useMutation({

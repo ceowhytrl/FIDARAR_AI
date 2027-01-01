@@ -62,7 +62,7 @@ export default function Chat() {
   }, [messagesList]);
 
   useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: "smooth" });
+    const box = scrollRef.current?.parentElement; if (box) box.scrollTop = box.scrollHeight;
   }, [messages, isLoading]);
 
   const handleSendMessage = async (e: React.FormEvent) => {

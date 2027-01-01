@@ -86,7 +86,7 @@ export function AIChatBoxEnhanced({
     onSendMessage(trimmedInput, selectedModel.modelId);
     setInput("");
     scrollToBottom();
-    textareaRef.current?.focus();
+    textareaRef.current?.focus({ preventScroll: true });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -152,7 +152,7 @@ export function AIChatBoxEnhanced({
                         key={idx}
                         onClick={() => {
                           setInput(prompt);
-                          textareaRef.current?.focus();
+                          textareaRef.current?.focus({ preventScroll: true });
                         }}
                         className="block w-full text-left px-3 py-2 rounded border border-border hover:bg-accent transition-colors text-sm"
                       >

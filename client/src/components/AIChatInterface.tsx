@@ -41,7 +41,7 @@ export function AIChatInterface() {
   // স্বয়ংক্রিয় স্ক্রল
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollIntoView({ behavior: 'smooth' });
+      const box = scrollRef.current.parentElement; if (box) box.scrollTop = box.scrollHeight;
     }
   }, [messages]);
 

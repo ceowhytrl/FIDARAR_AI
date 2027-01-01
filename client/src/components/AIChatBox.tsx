@@ -177,7 +177,7 @@ export function AIChatBox({
     scrollToBottom();
 
     // Keep focus on input
-    textareaRef.current?.focus();
+    textareaRef.current?.focus({ preventScroll: true });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

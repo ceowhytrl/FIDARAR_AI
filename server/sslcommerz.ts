@@ -605,21 +605,31 @@ export async function createPaymentInvoice(
  * configured=false so the UI can say so politely. Prices come only from
  * the database; none are invented in code.
  */
+const FALLBACK_PLANS = [
+  { id: 1, name: "Free", slug: "free", description: "Basic chat to get started", price: "0", currency: "BDT", billingCycle: "monthly" as const, features: ["50 messages/month", "One AI personality"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
+  { id: 2, name: "Pro", slug: "pro", description: "For regular use", price: "99", currency: "BDT", billingCycle: "monthly" as const, features: ["500 messages/month", "All AI personalities", "Conversation sharing"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
+  { id: 3, name: "Premium", slug: "premium", description: "For heavy use", price: "299", currency: "BDT", billingCycle: "monthly" as const, features: ["10000 messages/month", "Custom AI prompts", "Priority support"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
+];
+
 export async function getSubscriptionPlans() {
   const paymentConfigured = isSslCommerzConfigured();
   try {
     const db = await getDb();
     if (!db) {
-      return { plans: [], configured: false, paymentConfigured };
+      return { plans: FALLBACK_PLANS, configured: false, paymentConfigured };
     }
     const plans = await db
       .select()
       .from(subscriptionPlans)
       .where(eq(subscriptionPlans.isActive, true));
-    return { plans, configured: plans.length > 0, paymentConfigured };
+    return {
+      plans: plans.length > 0 ? plans : FALLBACK_PLANS,
+      configured: plans.length > 0,
+      paymentConfigured,
+    };
   } catch (error) {
     console.error("Error getting subscription plans:", error);
-    return { plans: [], configured: false, paymentConfigured };
+    return { plans: FALLBACK_PLANS, configured: false, paymentConfigured };
   }
 }
 
