@@ -32,6 +32,7 @@ export const ENV = {
     "HUGGING_FACE_API_KEY"
   ),
   huggingFaceModel: firstSet("HF_MODEL", "HUGGINGFACE_MODEL"),
+  groqApiKey: firstSet("GROQ_API_KEY"),
   aiModel: firstSet("FIDARAR_AI_MODEL", "OPENAI_MODEL"),
 
   // Legacy Manus Forge proxy — optional, only used when explicitly set.
@@ -47,6 +48,7 @@ export const isAiConfigured = () =>
   ENV.openAiApiKey.length > 0 ||
   ENV.geminiApiKey.length > 0 ||
   ENV.huggingFaceToken.length > 0 ||
+  ENV.groqApiKey.length > 0 ||
   ENV.forgeApiKey.length > 0;
 export const isStripeConfigured = () =>
   firstSet("STRIPE_SECRET_KEY").length > 0;

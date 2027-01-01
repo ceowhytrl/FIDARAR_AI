@@ -213,7 +213,7 @@ type AiProvider = { url: string; apiKey: string; model: string; name: string };
 
 /**
  * Pick a live AI provider from env keys, in order:
- * OpenAI -> Google Gemini -> Hugging Face Inference Providers
+ * OpenAI -> Google Gemini -> Groq -> Hugging Face Inference Providers
  * (OpenAI-compatible router) -> legacy Forge proxy.
  * Returns null when no key is configured (demo mode).
  */
@@ -232,6 +232,14 @@ const resolveProvider = (): AiProvider | null => {
       apiKey: ENV.geminiApiKey,
       model: ENV.aiModel || "gemini-2.5-flash",
       name: "Google Gemini",
+    };
+  }
+  if (ENV.groqApiKey) {
+    return {
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: ENV.groqApiKey,
+      model: ENV.aiModel || "llama-3.3-70b-versatile",
+      name: "Groq",
     };
   }
   if (ENV.huggingFaceToken) {

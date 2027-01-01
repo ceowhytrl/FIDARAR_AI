@@ -20,7 +20,7 @@ export function DemoChat() {
   const { t } = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [mode, setMode] = useState<"live" | "demo" | null>(null);
+  const [mode, setMode] = useState<"live" | "demo" | "error" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 

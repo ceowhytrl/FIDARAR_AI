@@ -145,17 +145,29 @@ export const appRouter = router({
             mode: "demo" as const,
           };
         }
-        const response = await invokeLLM({
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are FIDARAR AI, an AI assistant by WHYTRL. Respond in the same language as the user (Bengali or English).",
-            },
-            ...(input.history ?? []),
-            { role: "user", content: input.message },
-          ],
-        });
+        let response;
+        try {
+          response = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are FIDARAR AI, an AI assistant by WHYTRL. Respond in the same language as the user (Bengali or English).",
+              },
+              ...(input.history ?? []),
+              { role: "user", content: input.message },
+            ],
+          });
+        } catch (error) {
+          console.error("[AI] Live provider failed:", error);
+          const isBangla = /[\u0980-\u09FF]/.test(input.message);
+          return {
+            assistantMessage: isBangla
+              ? "দুঃখিত, AI provider এখন উত্তর দিতে পারছে না (credit/limit শেষ হতে পারে)। একটু পরে আবার চেষ্টা করো।"
+              : "Sorry, the AI provider cannot answer right now (credits or limits may be exhausted). Please try again later.",
+            mode: "error" as const,
+          };
+        }
         const content = response.choices[0]?.message?.content;
         return {
           assistantMessage:
