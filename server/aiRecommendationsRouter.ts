@@ -3,8 +3,8 @@
  * Exposes AI-powered optimization recommendations via tRPC
  */
 
-import { router, adminProcedure } from './_core/trpc';
-import { getAIRecommendationService } from './aiRecommendations';
+import { router, adminProcedure } from './_core/trpc.js';
+import { getAIRecommendationService } from './aiRecommendations.js';
 import { z } from 'zod';
 
 export const aiRecommendationsRouter = router({

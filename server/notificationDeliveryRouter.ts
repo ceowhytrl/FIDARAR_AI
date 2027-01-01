@@ -3,8 +3,8 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import * as webhookDelivery from "./webhookNotificationDelivery";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import * as webhookDelivery from "./webhookNotificationDelivery.js";
 
 const notificationService = webhookDelivery;
 

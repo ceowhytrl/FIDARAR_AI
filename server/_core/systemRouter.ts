@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { notifyOwner } from "./notification";
-import { adminProcedure, publicProcedure, router } from "./trpc";
+import { notifyOwner } from "./notification.js";
+import { adminProcedure, publicProcedure, router } from "./trpc.js";
 import {
   isAiConfigured,
   isAuthConfigured,
@@ -8,7 +8,7 @@ import {
   isPaymentConfigured,
   isSslCommerzConfigured,
   isStripeConfigured,
-} from "./env";
+} from "./env.js";
 
 export const systemRouter = router({
   health: publicProcedure

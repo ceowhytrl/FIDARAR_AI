@@ -6,10 +6,10 @@
  * logged as not configured instead of pretending to send.
  */
 
-import { getDb } from "./db";
-import { users } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { users } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
-import { getEmailService } from "./emailService";
+import { getEmailService } from "./emailService.js";
 
 export type NotificationType = 
   | 'team_invite'

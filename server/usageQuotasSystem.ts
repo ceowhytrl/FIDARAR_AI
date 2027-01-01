@@ -3,8 +3,8 @@
  * Manages monthly usage limits for free and paid tier users
  */
 
-import { getDb } from "./db";
-import { userUsageStats } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { userUsageStats } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 
 export interface UserQuota {

@@ -3,7 +3,7 @@
  * Creates personalized learning paths with guided progression
  */
 
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm.js";
 
 export interface PersonalizedLearningPath {
   id: string;

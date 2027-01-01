@@ -1,5 +1,5 @@
-import { getDb } from "./db";
-import { premiumSubscriptions, userUsageStats } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { premiumSubscriptions, userUsageStats } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 
 /**

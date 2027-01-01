@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import { invokeLLM } from "./_core/llm";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import { invokeLLM } from "./_core/llm.js";
 
 export const suggestionsRouter = router({
   getNextMessage: protectedProcedure

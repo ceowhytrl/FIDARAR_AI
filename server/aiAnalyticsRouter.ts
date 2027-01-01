@@ -4,8 +4,8 @@
  */
 
 import { z } from 'zod';
-import { protectedProcedure, adminProcedure, router } from './_core/trpc';
-import { aiModelUsageTracker } from './aiModelUsageTracker';
+import { protectedProcedure, adminProcedure, router } from './_core/trpc.js';
+import { aiModelUsageTracker } from './aiModelUsageTracker.js';
 
 export const aiAnalyticsRouter = router({
   /**

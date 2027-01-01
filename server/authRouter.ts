@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "./db";
-import { users, type User } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { users, type User } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
-import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
-import { sdk } from "./_core/sdk";
-import { isAuthConfigured } from "./_core/env";
+import { COOKIE_NAME } from "../shared/const.js";
+import { getSessionCookieOptions } from "./_core/cookies.js";
+import { sdk } from "./_core/sdk.js";
+import { isAuthConfigured } from "./_core/env.js";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 

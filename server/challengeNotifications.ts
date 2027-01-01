@@ -1,6 +1,6 @@
-import { protectedProcedure, router } from "./_core/trpc";
+import { protectedProcedure, router } from "./_core/trpc.js";
 import { z } from "zod";
-import { notifyOwner } from "./_core/notification";
+import { notifyOwner } from "./_core/notification.js";
 
 export const challengeNotificationsRouter = router({
   // Send challenge completion notification

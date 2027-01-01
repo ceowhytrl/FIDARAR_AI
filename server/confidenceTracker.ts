@@ -3,7 +3,7 @@
  * Tracks learner confidence and builds self-efficacy
  */
 
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm.js";
 
 export interface ConfidenceAssessment {
   id: string;

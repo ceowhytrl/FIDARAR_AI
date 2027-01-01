@@ -1,7 +1,7 @@
 // Storage helpers using the configured storage proxy (Authorization: Bearer <token>)
 // Uses the Biz-provided storage proxy (Authorization: Bearer <token>)
 
-import { ENV } from './_core/env';
+import { ENV } from './_core/env.js';
 
 type StorageConfig = { baseUrl: string; apiKey: string };
 

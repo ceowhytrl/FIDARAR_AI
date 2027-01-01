@@ -1,6 +1,6 @@
-import { protectedProcedure, router } from "./_core/trpc";
+import { protectedProcedure, router } from "./_core/trpc.js";
 import { z } from "zod";
-import { getConversationMessages, getUserConversations } from "./db";
+import { getConversationMessages, getUserConversations } from "./db.js";
 
 export const analyticsExportRouter = router({
   // Export conversations as CSV

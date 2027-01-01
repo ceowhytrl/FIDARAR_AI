@@ -4,7 +4,7 @@
  */
 
 import { Server as SocketIOServer, Socket } from 'socket.io';
-import { modelPerformanceAlertManager, PerformanceAlert } from './modelPerformanceAlerts';
+import { modelPerformanceAlertManager, PerformanceAlert } from './modelPerformanceAlerts.js';
 
 export interface AlertSubscription {
   userId: number;

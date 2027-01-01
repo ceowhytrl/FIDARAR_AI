@@ -5,7 +5,7 @@ import {
   validatePaymentWithProvider,
   verifyPaymentResponse,
   verifySslCommerzHash,
-} from "./sslcommerz";
+} from "./sslcommerz.js";
 
 /**
  * SSLCommerz Webhook / IPN Handler

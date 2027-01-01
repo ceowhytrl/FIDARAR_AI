@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 import {
   checkGPT5Usage,
@@ -7,8 +7,8 @@ import {
   getRecommendedModel,
   calculateEffectiveCost,
   generateFairUsageReport,
-} from "./fairUsagePolicy";
-import { getUserCredits, getUserTier } from "./creditSystemV2";
+} from "./fairUsagePolicy.js";
+import { getUserCredits, getUserTier } from "./creditSystemV2.js";
 
 export const fairUsageIntegrationRouter = router({
   /**

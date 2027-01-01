@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import { EncryptionService, generateConversationKey } from "@shared/encryption";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import { EncryptionService, generateConversationKey } from "../shared/encryption.js";
 
 export const encryptionRouter = router({
   /**

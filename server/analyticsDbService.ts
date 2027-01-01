@@ -3,8 +3,8 @@
  * Migrates user analytics from in-memory storage to Drizzle ORM
  */
 
-import { getDb } from "./db";
-import { userAnalytics } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { userAnalytics } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 
 async function requireDb() {

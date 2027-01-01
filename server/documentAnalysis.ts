@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import { invokeLLM } from "./_core/llm";
-import { storagePut } from "./storage";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import { invokeLLM } from "./_core/llm.js";
+import { storagePut } from "./storage.js";
 
 export const documentRouter = router({
   upload: protectedProcedure

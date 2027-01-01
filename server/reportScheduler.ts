@@ -3,8 +3,8 @@
  * Schedules and manages automated report generation and email delivery
  */
 
-import { EmailService } from './emailService';
-import { userSegmentationService } from './userSegmentation';
+import { EmailService } from './emailService.js';
+import { userSegmentationService } from './userSegmentation.js';
 
 export type ReportFrequency = 'daily' | 'weekly' | 'monthly' | 'custom';
 

@@ -3,7 +3,7 @@
  * Analyzes complex problems and provides rapid, accurate solutions
  */
 
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm.js";
 
 export interface Problem {
   id: string;

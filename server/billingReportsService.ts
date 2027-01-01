@@ -3,7 +3,7 @@
  * Generates and sends automated billing reports
  */
 
-import { formatCurrency, SupportedCurrency } from "./currencyService";
+import { formatCurrency, SupportedCurrency } from "./currencyService.js";
 
 export interface BillingReport {
   id: string;

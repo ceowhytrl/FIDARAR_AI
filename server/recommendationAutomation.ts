@@ -3,7 +3,7 @@
  * Auto-execute low-risk recommendations with user approval workflow
  */
 
-import { costOptimizationEngine, CostOptimizationRecommendation } from './costOptimizationEngine';
+import { costOptimizationEngine, CostOptimizationRecommendation } from './costOptimizationEngine.js';
 
 export type AutomationStatus = 'pending' | 'approved' | 'rejected' | 'executing' | 'completed' | 'failed';
 

@@ -8,12 +8,12 @@
  * honestly reports that it cannot be done online yet.
  */
 
-import { router, protectedProcedure, publicProcedure } from "./_core/trpc";
+import { router, protectedProcedure, publicProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { getDb } from "./db";
-import { refunds, sslcommerzTransactions } from "../drizzle/schema";
-import { calculatePartialRefund } from "./refundSystem";
+import { getDb } from "./db.js";
+import { refunds, sslcommerzTransactions } from "../drizzle/schema.js";
+import { calculatePartialRefund } from "./refundSystem.js";
 
 const MAX_REFUND_DAYS = 30;
 const REFUND_NOT_AVAILABLE_MESSAGE =

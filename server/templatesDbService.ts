@@ -3,8 +3,8 @@
  * Migrates prompt templates and conversation shares from in-memory to Drizzle ORM
  */
 
-import { getDb } from "./db";
-import { promptTemplates, conversationShares } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { promptTemplates, conversationShares } from "../drizzle/schema.js";
 import { eq, and } from "drizzle-orm";
 
 // ===== PROMPT TEMPLATES =====

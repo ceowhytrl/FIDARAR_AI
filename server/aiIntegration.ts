@@ -4,7 +4,7 @@
  * API keys are injected via environment variables
  */
 
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm.js";
 
 // AI Model Configuration with environment variable placeholders
 export interface AIModelConfig {

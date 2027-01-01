@@ -3,9 +3,9 @@
  * Handles payment operations for all gateways
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 import {
   stripeTransactions,
   bkashTransactions,
@@ -15,10 +15,10 @@ import {
   paymentMethods,
   refunds,
   subscriptionPlans,
-} from "../drizzle/schema";
+} from "../drizzle/schema.js";
 import { eq, desc, and } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { initiatePayment, verifyPayment } from "./paymentService";
+import { initiatePayment, verifyPayment } from "./paymentService.js";
 
 async function requireDb() {
   const db = await getDb();

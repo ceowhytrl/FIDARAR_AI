@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SUBSCRIPTION_TIERS } from "./subscription";
+import { SUBSCRIPTION_TIERS } from "./subscription.js";
 
 describe("Media Generation Features", () => {
   describe("Subscription Tiers", () => {

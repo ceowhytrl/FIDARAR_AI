@@ -7,9 +7,9 @@
  * never wire them directly to an unauthenticated HTTP route.
  */
 
-import { stripeTransactions, bkashTransactions, nagadTransactions, rocketTransactions, paymentHistory } from "../drizzle/schema";
+import { stripeTransactions, bkashTransactions, nagadTransactions, rocketTransactions, paymentHistory } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 
 interface StripeWebhookEvent {
   type: string;

@@ -3,8 +3,8 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import * as searchQuotaDb from "./searchQuotaDbService";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import * as searchQuotaDb from "./searchQuotaDbService.js";
 
 export const searchQuotaRouter = router({
   // ===== SEARCH =====

@@ -1,12 +1,12 @@
 import express, { type Request, type Response } from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import multer from "multer";
-import { appRouter } from "../routers";
-import { createContext } from "./context";
-import { registerOAuthRoutes } from "./oauth";
-import { handleSSLCommerzWebhook } from "../sslcommerzWebhook";
-import webhookRouter from "../webhookEndpoints";
-import { ENV } from "./env";
+import { appRouter } from "../routers.js";
+import { createContext } from "./context.js";
+import { registerOAuthRoutes } from "./oauth.js";
+import { handleSSLCommerzWebhook } from "../sslcommerzWebhook.js";
+import webhookRouter from "../webhookEndpoints.js";
+import { ENV } from "./env.js";
 
 /**
  * The FIDARAR AI API app, shared by:
@@ -69,8 +69,8 @@ export function createApiApp() {
         if (!req.file) {
           return res.status(400).json({ error: "No audio file provided" });
         }
-        const { storagePut } = await import("../storage");
-        const { transcribeAudio } = await import("./voiceTranscription");
+        const { storagePut } = await import("../storage.js");
+        const { transcribeAudio } = await import("./voiceTranscription.js");
         const { url } = await storagePut(
           `audio/${Date.now()}-${Math.random().toString(36).slice(2, 11)}.wav`,
           req.file.buffer,

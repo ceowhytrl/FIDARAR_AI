@@ -3,7 +3,7 @@
  * Consolidates all remaining features: Real-time chat, Notifications, Moderation, Analytics, etc.
  */
 
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 
 // ============ Phase 111-115: Real-time Chat Integration ============

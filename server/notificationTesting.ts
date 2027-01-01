@@ -3,8 +3,8 @@
  * Provides endpoints for testing notification delivery across all channels
  */
 
-import { notifyOwner } from './_core/notification';
-import { getEmailService } from './emailService';
+import { notifyOwner } from './_core/notification.js';
+import { getEmailService } from './emailService.js';
 
 interface TestNotificationRequest {
   channels: ('email' | 'push' | 'sms' | 'webhook')[];

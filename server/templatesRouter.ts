@@ -3,8 +3,8 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import * as templatesDb from "./templatesDbService";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import * as templatesDb from "./templatesDbService.js";
 
 export const templatesRouter = router({
   // ===== PROMPT TEMPLATES =====

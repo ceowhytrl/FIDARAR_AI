@@ -3,9 +3,9 @@
  * Allows users to upload, manage, and publish their own AI models
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 import { eq } from "drizzle-orm";
 
 /**

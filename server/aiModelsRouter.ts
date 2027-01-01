@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
 import {
   AIModelManager,
   AIModelPerformanceTracker,
   AIMessage,
   AIModel,
-} from "./aiModelIntegration";
-import { BestModelSelector } from "./bestModelSelector";
+} from "./aiModelIntegration.js";
+import { BestModelSelector } from "./bestModelSelector.js";
 
 /**
  * AI মডেল রুটার - tRPC ইন্টিগ্রেশন

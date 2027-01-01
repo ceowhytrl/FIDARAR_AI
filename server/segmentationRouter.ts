@@ -3,8 +3,8 @@
  * Exposes user segmentation functionality via tRPC endpoints
  */
 
-import { router, adminProcedure, protectedProcedure } from './_core/trpc';
-import { userSegmentationService } from './userSegmentation';
+import { router, adminProcedure, protectedProcedure } from './_core/trpc.js';
+import { userSegmentationService } from './userSegmentation.js';
 import { z } from 'zod';
 
 export const segmentationRouter = router({

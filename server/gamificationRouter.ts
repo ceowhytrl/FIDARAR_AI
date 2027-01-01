@@ -3,7 +3,7 @@
  * Implements leaderboards, badges, streaks, and reward system
  */
 
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 
 // Badge definitions

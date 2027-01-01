@@ -3,11 +3,11 @@
  * Tracks video editing and image generation usage per user
  */
 
-import { getDb } from "./db";
-import { userQuotas, users } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { userQuotas, users } from "../drizzle/schema.js";
 import { eq, and } from "drizzle-orm";
-import { getTierLimits, canPerformAction, getRemainingUsage, getUsagePercentage } from "./usageLimits";
-import type { UserTier } from "./usageLimits";
+import { getTierLimits, canPerformAction, getRemainingUsage, getUsagePercentage } from "./usageLimits.js";
+import type { UserTier } from "./usageLimits.js";
 
 export interface UsageRecord {
   userId: number;

@@ -3,10 +3,10 @@
  * Validates user tier and enforces model access restrictions
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { getFreeTierModels, getPremiumTierModels, AI_MODELS_CONFIG } from "./aiIntegration";
-import { getUserQuota } from "./usageQuotasSystem";
+import { getFreeTierModels, getPremiumTierModels, AI_MODELS_CONFIG } from "./aiIntegration.js";
+import { getUserQuota } from "./usageQuotasSystem.js";
 
 export interface ModelAccessCheck {
   canAccess: boolean;

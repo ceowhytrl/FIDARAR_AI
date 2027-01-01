@@ -4,8 +4,8 @@
  */
 
 import { sql } from "drizzle-orm";
-import { getDb } from "./db";
-import { sendSubscriptionReminderEmail } from "./emailNotification";
+import { getDb } from "./db.js";
+import { sendSubscriptionReminderEmail } from "./emailNotification.js";
 
 interface SubscriptionReminderConfig {
   daysBeforeExpiry: number; // Send reminder X days before expiry

@@ -7,7 +7,7 @@ import {
   getSubscriptionPlans,
   getUserSubscription,
   cancelUserSubscription,
-} from "./sslcommerz";
+} from "./sslcommerz.js";
 
 describe("SSLCommerz Payment Integration", () => {
   describe("generateTransactionId", () => {

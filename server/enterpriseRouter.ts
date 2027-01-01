@@ -3,9 +3,9 @@
  * Provides team management, RBAC, and enterprise capabilities
  */
 
-import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
+import { router, protectedProcedure, adminProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 
 /**
  * Team input schema

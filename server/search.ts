@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import { invokeLLM } from "./_core/llm";
-import { getConversationMessages } from "./db";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import { invokeLLM } from "./_core/llm.js";
+import { getConversationMessages } from "./db.js";
 
 export const searchRouter = router({
   /**

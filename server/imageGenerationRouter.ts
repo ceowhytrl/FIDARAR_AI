@@ -3,12 +3,12 @@
  * Handles image generation operations with usage limits based on user tier
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { getDb } from "./db";
-import { userUsageStats } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { userUsageStats } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
-import { getTierLimits, canPerformAction, getRemainingUsage } from "./usageLimits";
+import { getTierLimits, canPerformAction, getRemainingUsage } from "./usageLimits.js";
 
 /**
  * Image generation input schema

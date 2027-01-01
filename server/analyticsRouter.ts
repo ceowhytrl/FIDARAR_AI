@@ -4,8 +4,8 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, adminProcedure, router } from "./_core/trpc";
-import * as analyticsDb from "./analyticsDbService";
+import { protectedProcedure, adminProcedure, router } from "./_core/trpc.js";
+import * as analyticsDb from "./analyticsDbService.js";
 
 export const analyticsRouter = router({
   // Get current user's analytics

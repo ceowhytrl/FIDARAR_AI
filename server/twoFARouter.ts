@@ -3,10 +3,10 @@
  * Handles Two-Factor Authentication setup and verification
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { getDb } from "./db";
-import { user2FASettings, twoFAAttempts } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { user2FASettings, twoFAAttempts } from "../drizzle/schema.js";
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import {
@@ -15,7 +15,7 @@ import {
   verifyBackupCode,
   encryptBackupCodes,
   decryptBackupCodes,
-} from "./twoFAService";
+} from "./twoFAService.js";
 
 async function requireDb() {
   const db = await getDb();

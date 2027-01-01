@@ -1,9 +1,9 @@
 import { asc, desc, eq, and, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import * as schema from "../drizzle/schema";
-import { InsertUser, users, conversations, messages, conversationShares, premiumSubscriptions, messageReactions, groupChats, groupChatMembers, groupChatMessages, bookmarks, fileUploads, userProfiles, UserProfile, InsertUserProfile, chatTemplates, ChatTemplate, InsertChatTemplate, sslcommerzTransactions, paymentInvoices, subscriptionPlans, userSubscriptions } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import * as schema from "../drizzle/schema.js";
+import { InsertUser, users, conversations, messages, conversationShares, premiumSubscriptions, messageReactions, groupChats, groupChatMembers, groupChatMessages, bookmarks, fileUploads, userProfiles, UserProfile, InsertUserProfile, chatTemplates, ChatTemplate, InsertChatTemplate, sslcommerzTransactions, paymentInvoices, subscriptionPlans, userSubscriptions } from "../drizzle/schema.js";
+import { ENV } from './_core/env.js';
 
 const createDb = (pool: mysql.Pool) =>
   drizzle(pool, { schema, mode: "default" });

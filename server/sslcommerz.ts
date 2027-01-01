@@ -13,13 +13,13 @@
  */
 
 import crypto from "crypto";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 import {
   sslcommerzTransactions,
   paymentInvoices,
   userSubscriptions,
   subscriptionPlans,
-} from "../drizzle/schema";
+} from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 
 export const SSLCOMMERZ_NOT_CONFIGURED_MESSAGE =

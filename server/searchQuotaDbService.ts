@@ -3,8 +3,8 @@
  * Migrates search index and user quotas from in-memory to Drizzle ORM
  */
 
-import { getDb } from "./db";
-import { searchIndex, userQuotas, userPreferences } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { searchIndex, userQuotas, userPreferences } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 
 async function requireDb() {

@@ -4,11 +4,11 @@
  */
 
 import cron, { type ScheduledTask as CronScheduledTask } from 'node-cron';
-import * as jobService from './backgroundJobs';
-import * as reportService from './reportScheduling';
-import * as analyticsService from './apiUsageAnalytics';
-import * as auditService from './userActivityAuditLog';
-import * as notificationService from './webhookNotificationDelivery';
+import * as jobService from './backgroundJobs.js';
+import * as reportService from './reportScheduling.js';
+import * as analyticsService from './apiUsageAnalytics.js';
+import * as auditService from './userActivityAuditLog.js';
+import * as notificationService from './webhookNotificationDelivery.js';
 
 interface ScheduledTask {
   name: string;

@@ -3,7 +3,7 @@
  * Handles AI model selection, configuration, and routing
  */
 
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 
 // Model configuration schema

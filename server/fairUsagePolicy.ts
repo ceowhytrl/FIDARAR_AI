@@ -1,4 +1,4 @@
-import { CREDIT_CONFIG, CREDIT_COSTS } from "./creditSystemV2";
+import { CREDIT_CONFIG, CREDIT_COSTS } from "./creditSystemV2.js";
 
 /**
  * Fair Usage Policy Enforcement

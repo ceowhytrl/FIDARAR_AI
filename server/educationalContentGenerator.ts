@@ -3,7 +3,7 @@
  * Generates comprehensive learning materials for any topic
  */
 
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm.js";
 
 export interface EducationalContent {
   id: string;

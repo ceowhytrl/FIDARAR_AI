@@ -1,11 +1,11 @@
 import "dotenv/config";
 import { createServer } from "http";
-import { createApiApp } from "./app";
-import { serveStatic, setupVite } from "./vite";
-import { initializeWebSocketServer } from "./websocket";
-import { registerScheduledTasks, stopAllScheduledTasks } from "../jobScheduler";
-import { registerAllHandlers } from "../jobHandlers";
-import { startJobProcessor, stopJobProcessor } from "../backgroundJobs";
+import { createApiApp } from "./app.js";
+import { serveStatic, setupVite } from "./vite.js";
+import { initializeWebSocketServer } from "./websocket.js";
+import { registerScheduledTasks, stopAllScheduledTasks } from "../jobScheduler.js";
+import { registerAllHandlers } from "../jobHandlers.js";
+import { startJobProcessor, stopJobProcessor } from "../backgroundJobs.js";
 
 /**
  * Long-running server (local / Render). On Vercel, api/index.ts serves

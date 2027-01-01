@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { twoFARouter } from "./twoFARouter";
+import { twoFARouter } from "./twoFARouter.js";
 import {
   generateTOTPSecret,
   generateCurrentTOTPCode,
@@ -7,7 +7,7 @@ import {
   verifyBackupCode,
   encryptBackupCodes,
   decryptBackupCodes,
-} from "./twoFAService";
+} from "./twoFAService.js";
 
 describe("twoFARouter", () => {
   it("exposes a caller factory", () => {

@@ -1,4 +1,4 @@
-import { ENV, isAiConfigured } from "./env";
+import { ENV, isAiConfigured } from "./env.js";
 
 export type Role = "system" | "user" | "assistant" | "tool" | "function";
 

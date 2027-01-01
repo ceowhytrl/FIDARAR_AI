@@ -3,9 +3,9 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, adminProcedure, router } from "./_core/trpc";
+import { protectedProcedure, adminProcedure, router } from "./_core/trpc.js";
 import { TRPCError } from "@trpc/server";
-import type { AuditAction } from "./userActivityAuditLog";
+import type { AuditAction } from "./userActivityAuditLog.js";
 
 const AUDIT_ACTIONS = [
   "login", "logout", "create", "read", "update", "delete", "export",
@@ -13,7 +13,7 @@ const AUDIT_ACTIONS = [
   "subscription", "permission_change", "settings_change", "api_call",
   "error", "security_event",
 ] as const;
-import * as auditService from "./userActivityAuditLog";
+import * as auditService from "./userActivityAuditLog.js";
 
 export const auditLogRouter = router({
   // Log audit entry

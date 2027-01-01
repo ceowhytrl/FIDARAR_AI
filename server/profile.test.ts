@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getDb } from "./db";
-import { users, userProfiles } from "../drizzle/schema";
+import { getDb } from "./db.js";
+import { users, userProfiles } from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 import {
   getUserProfile,
   createOrUpdateUserProfile,
   updateUserProfile,
   deleteUserProfile,
-} from "./db";
+} from "./db.js";
 
 describe.skipIf(!process.env.DATABASE_URL)("User Profile Functions", () => {
   let testUserId: number;

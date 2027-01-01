@@ -9,7 +9,7 @@
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
 import {
   createPaymentRequest,
   verifyPaymentResponse,
@@ -19,7 +19,7 @@ import {
   getUserSubscription,
   cancelUserSubscription,
   SSLCOMMERZ_NOT_CONFIGURED_MESSAGE,
-} from "./sslcommerz";
+} from "./sslcommerz.js";
 
 function toTrpcError(error: unknown, fallback: string): TRPCError {
   if (error instanceof TRPCError) return error;

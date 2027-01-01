@@ -1,6 +1,6 @@
-import { generateImage } from "./_core/imageGeneration";
+import { generateImage } from "./_core/imageGeneration.js";
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
+import { protectedProcedure, router } from "./_core/trpc.js";
 
 export const imageRouter = router({
   generate: protectedProcedure

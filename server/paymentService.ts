@@ -15,7 +15,7 @@ import {
   createPaymentRequest,
   verifyPaymentResponse,
   SSLCOMMERZ_NOT_CONFIGURED_MESSAGE,
-} from "./sslcommerz";
+} from "./sslcommerz.js";
 
 interface PaymentInitiateRequest {
   userId: number;

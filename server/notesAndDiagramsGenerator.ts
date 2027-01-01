@@ -3,8 +3,8 @@
  * Creates visual learning materials including notes and diagrams
  */
 
-import { invokeLLM } from "./_core/llm";
-import { generateImage } from "./_core/imageGeneration";
+import { invokeLLM } from "./_core/llm.js";
+import { generateImage } from "./_core/imageGeneration.js";
 
 export interface StudyNotes {
   id: string;

@@ -1,4 +1,4 @@
-import { protectedProcedure, router } from "./_core/trpc";
+import { protectedProcedure, router } from "./_core/trpc.js";
 import { z } from "zod";
 
 export const leaderboardSharingRouter = router({

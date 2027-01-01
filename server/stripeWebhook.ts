@@ -1,12 +1,12 @@
 import { Request, Response } from "express";
 import Stripe from "stripe";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 import {
   stripePaymentIntents,
   stripeSubscriptions,
   stripeInvoices,
   stripeCustomers,
-} from "../drizzle/schema";
+} from "../drizzle/schema.js";
 import { eq } from "drizzle-orm";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {

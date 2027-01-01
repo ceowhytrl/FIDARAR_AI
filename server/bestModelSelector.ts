@@ -3,7 +3,7 @@
  * পারফরম্যান্স মেট্রিক্স অনুযায়ী সেরা মডেল বেছে নেয়
  */
 
-import { AIModelPerformanceTracker } from './aiModelIntegration';
+import { AIModelPerformanceTracker } from './aiModelIntegration.js';
 
 export interface ModelSelectionCriteria {
   prioritizeSpeed?: boolean;

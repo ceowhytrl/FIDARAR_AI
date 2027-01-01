@@ -4,7 +4,7 @@
  * Live API keys are injected via environment variables
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 
 // Payment Gateway Configuration

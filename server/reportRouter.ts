@@ -3,9 +3,9 @@
  * Exposes report scheduling and management via tRPC endpoints
  */
 
-import { router, adminProcedure } from './_core/trpc';
-import { getEmailService } from './emailService';
-import { getReportScheduler, initializeReportScheduler } from './reportScheduler';
+import { router, adminProcedure } from './_core/trpc.js';
+import { getEmailService } from './emailService.js';
+import { getReportScheduler, initializeReportScheduler } from './reportScheduler.js';
 import { z } from 'zod';
 
 export const reportRouter = router({

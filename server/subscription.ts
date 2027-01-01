@@ -1,16 +1,16 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { desc, eq } from "drizzle-orm";
-import { protectedProcedure, router } from "./_core/trpc";
-import { getDb } from "./db";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import { getDb } from "./db.js";
 import {
   paymentMethods,
   sslcommerzTransactions,
   stripeCustomers,
   subscriptionPlans,
   userSubscriptions,
-} from "../drizzle/schema";
-import { getStripeClient } from "./stripeRouter";
+} from "../drizzle/schema.js";
+import { getStripeClient } from "./stripeRouter.js";
 
 // Subscription tier definitions
 export const SUBSCRIPTION_TIERS = {

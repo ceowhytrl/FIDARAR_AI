@@ -11,13 +11,13 @@
  *   configured, so they fail honestly instead of simulating success.
  */
 
-import { BackgroundJob, registerJobHandler } from './backgroundJobs';
-import * as reportService from './reportScheduling';
-import * as notificationService from './webhookNotificationDelivery';
-import type { NotificationDeliveryRecord } from './webhookNotificationDelivery';
-import * as analyticsService from './apiUsageAnalytics';
-import * as auditService from './userActivityAuditLog';
-import { getEmailService } from './emailService';
+import { BackgroundJob, registerJobHandler } from './backgroundJobs.js';
+import * as reportService from './reportScheduling.js';
+import * as notificationService from './webhookNotificationDelivery.js';
+import type { NotificationDeliveryRecord } from './webhookNotificationDelivery.js';
+import * as analyticsService from './apiUsageAnalytics.js';
+import * as auditService from './userActivityAuditLog.js';
+import { getEmailService } from './emailService.js';
 
 /**
  * Report Generation Handler

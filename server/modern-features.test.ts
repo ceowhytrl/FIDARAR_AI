@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { EncryptionService, generateConversationKey } from "@shared/encryption";
+import { EncryptionService, generateConversationKey } from "../shared/encryption.js";
 
 describe("Modern Features Tests", () => {
   describe("Encryption Service", () => {

@@ -3,7 +3,7 @@
  * Uses LLM to generate optimization recommendations
  */
 
-import { invokeLLM } from './_core/llm';
+import { invokeLLM } from './_core/llm.js';
 
 // LLM message content can be a string or an array of content parts;
 // extract the text parts for JSON parsing / plain-text returns.

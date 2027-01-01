@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import { generateImage } from "./_core/imageGeneration";
-import { generateVideoFromImage, generateVideoFromText } from "./_core/videoGeneration";
-import { invokeLLM } from "./_core/llm";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import { generateImage } from "./_core/imageGeneration.js";
+import { generateVideoFromImage, generateVideoFromText } from "./_core/videoGeneration.js";
+import { invokeLLM } from "./_core/llm.js";
 
 // Subscription tier limits
 const SUBSCRIPTION_LIMITS = {

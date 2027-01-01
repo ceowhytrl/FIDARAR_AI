@@ -3,8 +3,8 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import * as reportService from "./reportScheduling";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import * as reportService from "./reportScheduling.js";
 
 function ownedReport(userId: number, reportId: string) {
   const report = reportService.getScheduledReport(reportId);

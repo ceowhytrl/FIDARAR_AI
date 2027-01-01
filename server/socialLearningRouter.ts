@@ -3,9 +3,9 @@
  * Enables peer learning, study groups, and community features
  */
 
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm.js";
 
 // Study Groups
 export const studyGroupRouter = router({

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { ChatGPTIntegration } from './aiModelIntegration';
+import { ChatGPTIntegration } from './aiModelIntegration.js';
 
 describe.skipIf(!process.env.OPENAI_API_KEY)('OpenAI API Integration', () => {
   let chatgpt: ChatGPTIntegration;

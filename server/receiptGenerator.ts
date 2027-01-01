@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import { formatCurrency, SupportedCurrency } from "./currencyService";
+import { formatCurrency, SupportedCurrency } from "./currencyService.js";
 
 interface ReceiptData {
   receiptNumber: string;

@@ -13,22 +13,22 @@
  *   APP_URL (or FRONTEND_URL / BACKEND_URL) for return URLs
  */
 
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 import {
   stripeCustomers,
   stripeInvoices,
   stripeSubscriptions,
   subscriptionPlans,
-} from "../drizzle/schema";
+} from "../drizzle/schema.js";
 import {
   getStripeClient,
   isStripeConfigured,
   STRIPE_NOT_CONFIGURED_MESSAGE,
-} from "./stripeRouter";
+} from "./stripeRouter.js";
 
 function appBaseUrl(): string {
   const raw =

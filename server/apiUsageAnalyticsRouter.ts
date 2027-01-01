@@ -3,8 +3,8 @@
  */
 
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
-import * as analyticsService from "./apiUsageAnalytics";
+import { protectedProcedure, router } from "./_core/trpc.js";
+import * as analyticsService from "./apiUsageAnalytics.js";
 
 export const apiUsageAnalyticsRouter = router({
   // Record API usage

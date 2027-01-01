@@ -1,15 +1,15 @@
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import Stripe from "stripe";
-import { getDb } from "./db";
+import { getDb } from "./db.js";
 import {
   stripeCustomers,
   stripeSubscriptions,
   stripeInvoices,
   stripePrices,
   stripeProducts,
-} from "../drizzle/schema";
+} from "../drizzle/schema.js";
 import { eq, and } from "drizzle-orm";
 
 /**

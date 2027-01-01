@@ -1,9 +1,9 @@
 import { z } from "zod";
 import Stripe from "stripe";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { systemRouter } from "./_core/systemRouter";
-import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
+import { systemRouter } from "./_core/systemRouter.js";
+import { COOKIE_NAME } from "../shared/const.js";
+import { getSessionCookieOptions } from "./_core/cookies.js";
 import {
   getUserConversations,
   getConversationById,
@@ -26,51 +26,51 @@ import {
   getChatTemplate,
   updateChatTemplate,
   deleteChatTemplate,
-} from "./db";
-import { imageRouter } from "./imageGeneration";
-import { documentRouter } from "./documentAnalysis";
-import { suggestionsRouter } from "./suggestions";
-import { encryptionRouter } from "./encryption";
-import { translationRouter } from "./translation";
-import { searchRouter } from "./search";
-import { mediaGenerationRouter } from "./mediaGeneration";
-import { subscriptionRouter } from "./subscription";
-import { moderationRouter } from "./moderation";
-import { reputationRouter } from "./reputation";
-import { usageTrackingRouter } from "./usageTracking";
-import { socialSharingRouter } from "./socialSharing";
-import { conversationRatingRouter } from "./conversationRating";
-import { customAIModelRouter } from "./customAIModel";
-import { videoEditorRouter } from "./videoEditor";
-import { notificationsRouter } from "./notifications";
-import { communityRouter } from "./community";
-import { analyticsExportRouter } from "./analyticsExport";
-import { challengesRouter } from "./challenges";
-import { challengeNotificationsRouter } from "./challengeNotifications";
-import { leaderboardSharingRouter } from "./leaderboardSharing";
-import { stripePaymentRouter } from "./stripePayment";
-import { conversationMemoryRouter } from "./conversationMemory";
-import { sslcommerzPaymentRouter } from "./sslcommerzPaymentRouter";
-import { refundRouter } from "./refundRouter";
-import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm";
+} from "./db.js";
+import { imageRouter } from "./imageGeneration.js";
+import { documentRouter } from "./documentAnalysis.js";
+import { suggestionsRouter } from "./suggestions.js";
+import { encryptionRouter } from "./encryption.js";
+import { translationRouter } from "./translation.js";
+import { searchRouter } from "./search.js";
+import { mediaGenerationRouter } from "./mediaGeneration.js";
+import { subscriptionRouter } from "./subscription.js";
+import { moderationRouter } from "./moderation.js";
+import { reputationRouter } from "./reputation.js";
+import { usageTrackingRouter } from "./usageTracking.js";
+import { socialSharingRouter } from "./socialSharing.js";
+import { conversationRatingRouter } from "./conversationRating.js";
+import { customAIModelRouter } from "./customAIModel.js";
+import { videoEditorRouter } from "./videoEditor.js";
+import { notificationsRouter } from "./notifications.js";
+import { communityRouter } from "./community.js";
+import { analyticsExportRouter } from "./analyticsExport.js";
+import { challengesRouter } from "./challenges.js";
+import { challengeNotificationsRouter } from "./challengeNotifications.js";
+import { leaderboardSharingRouter } from "./leaderboardSharing.js";
+import { stripePaymentRouter } from "./stripePayment.js";
+import { conversationMemoryRouter } from "./conversationMemory.js";
+import { sslcommerzPaymentRouter } from "./sslcommerzPaymentRouter.js";
+import { refundRouter } from "./refundRouter.js";
+import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm.js";
 import { TRPCError } from "@trpc/server";
-import { isPaymentConfigured } from "./_core/env";
-import { aiModelsRouter } from "./aiModelsRouter";
-import { stripeRouter } from "./stripeRouter";
-import { notificationDeliveryRouter } from "./notificationDeliveryRouter";
-import { reportSchedulingRouter } from "./reportSchedulingRouter";
-import { apiUsageAnalyticsRouter } from "./apiUsageAnalyticsRouter";
-import { auditLogRouter } from "./auditLogRouter";
-import { dashboardWidgetsRouter } from "./dashboardWidgetsRouter";
-import { authRouter } from "./authRouter";
-import { passwordResetRouter } from "./passwordResetRouter";
-import { oauthRouter } from "./oauthRouter";
-import { twoFARouter } from "./twoFARouter";
-import { paymentRouter } from "./paymentRouter";
-import { creditRouter } from "./creditRouter";
-import { aiAnalyticsRouter } from "./aiAnalyticsRouter";
-import { analyticsRouter } from "./analyticsRouter";
-import { modelEnforcementRouter } from "./modelEnforcementRouter";
+import { isPaymentConfigured } from "./_core/env.js";
+import { aiModelsRouter } from "./aiModelsRouter.js";
+import { stripeRouter } from "./stripeRouter.js";
+import { notificationDeliveryRouter } from "./notificationDeliveryRouter.js";
+import { reportSchedulingRouter } from "./reportSchedulingRouter.js";
+import { apiUsageAnalyticsRouter } from "./apiUsageAnalyticsRouter.js";
+import { auditLogRouter } from "./auditLogRouter.js";
+import { dashboardWidgetsRouter } from "./dashboardWidgetsRouter.js";
+import { authRouter } from "./authRouter.js";
+import { passwordResetRouter } from "./passwordResetRouter.js";
+import { oauthRouter } from "./oauthRouter.js";
+import { twoFARouter } from "./twoFARouter.js";
+import { paymentRouter } from "./paymentRouter.js";
+import { creditRouter } from "./creditRouter.js";
+import { aiAnalyticsRouter } from "./aiAnalyticsRouter.js";
+import { analyticsRouter } from "./analyticsRouter.js";
+import { modelEnforcementRouter } from "./modelEnforcementRouter.js";
 
 const personalityPrompts: Record<string, string> = {
   friendly: "You are FIDARAR AI, a friendly and warm AI assistant by WHYTRL. Be conversational and approachable.",
@@ -402,7 +402,7 @@ export const appRouter = router({
     addReaction: protectedProcedure
       .input(z.object({ messageId: z.number(), emoji: z.string() }))
       .mutation(async ({ ctx, input }) => {
-        const { addReaction } = await import("./db");
+        const { addReaction } = await import("./db.js");
         await addReaction(input.messageId, ctx.user.id, input.emoji);
         return { success: true };
       }),
@@ -410,14 +410,14 @@ export const appRouter = router({
     getReactions: publicProcedure
       .input(z.object({ messageId: z.number() }))
       .query(async ({ input }) => {
-        const { getMessageReactions } = await import("./db");
+        const { getMessageReactions } = await import("./db.js");
         return await getMessageReactions(input.messageId);
       }),
 
     removeReaction: protectedProcedure
       .input(z.object({ messageId: z.number(), emoji: z.string() }))
       .mutation(async ({ ctx, input }) => {
-        const { removeReaction } = await import("./db");
+        const { removeReaction } = await import("./db.js");
         await removeReaction(input.messageId, ctx.user.id, input.emoji);
         return { success: true };
       }),
@@ -427,7 +427,7 @@ export const appRouter = router({
     createGroupChat: protectedProcedure
       .input(z.object({ name: z.string(), description: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
-        const { createGroupChat, addGroupChatMember } = await import("./db");
+        const { createGroupChat, addGroupChatMember } = await import("./db.js");
         const result = await createGroupChat(input.name, ctx.user.id, input.description);
         await addGroupChatMember((result as any).insertId, ctx.user.id);
         return { success: true, groupChatId: (result as any).insertId };
@@ -436,7 +436,7 @@ export const appRouter = router({
     addMember: protectedProcedure
       .input(z.object({ groupChatId: z.number(), userId: z.number() }))
       .mutation(async ({ input }) => {
-        const { addGroupChatMember } = await import("./db");
+        const { addGroupChatMember } = await import("./db.js");
         await addGroupChatMember(input.groupChatId, input.userId);
         return { success: true };
       }),
@@ -444,14 +444,14 @@ export const appRouter = router({
     getMessages: protectedProcedure
       .input(z.object({ groupChatId: z.number() }))
       .query(async ({ input }) => {
-        const { getGroupChatMessages } = await import("./db");
+        const { getGroupChatMessages } = await import("./db.js");
         return await getGroupChatMessages(input.groupChatId);
       }),
 
     sendMessage: protectedProcedure
       .input(z.object({ groupChatId: z.number(), content: z.string() }))
       .mutation(async ({ ctx, input }) => {
-        const { addGroupChatMessage } = await import("./db");
+        const { addGroupChatMessage } = await import("./db.js");
         await addGroupChatMessage(input.groupChatId, ctx.user.id, input.content);
         return { success: true };
       }),
@@ -461,21 +461,21 @@ export const appRouter = router({
     create: protectedProcedure
       .input(z.object({ messageId: z.number(), title: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
-        const { createBookmark } = await import("./db");
+        const { createBookmark } = await import("./db.js");
         await createBookmark(ctx.user.id, input.messageId, input.title);
         return { success: true };
       }),
 
     getBookmarks: protectedProcedure
       .query(async ({ ctx }) => {
-        const { getUserBookmarks } = await import("./db");
+        const { getUserBookmarks } = await import("./db.js");
         return await getUserBookmarks(ctx.user.id);
       }),
 
     remove: protectedProcedure
       .input(z.object({ bookmarkId: z.number() }))
       .mutation(async ({ input }) => {
-        const { removeBookmark } = await import("./db");
+        const { removeBookmark } = await import("./db.js");
         await removeBookmark(input.bookmarkId);
         return { success: true };
       }),
@@ -485,7 +485,7 @@ export const appRouter = router({
     upload: protectedProcedure
       .input(z.object({ fileName: z.string(), fileUrl: z.string(), fileSize: z.number(), mimeType: z.string(), messageId: z.number().optional() }))
       .mutation(async ({ ctx, input }) => {
-        const { createFileUpload } = await import("./db");
+        const { createFileUpload } = await import("./db.js");
         await createFileUpload(ctx.user.id, input.fileName, input.fileUrl, input.fileSize, input.mimeType, input.messageId);
         return { success: true };
       }),
@@ -493,7 +493,7 @@ export const appRouter = router({
     getMessageFiles: protectedProcedure
       .input(z.object({ messageId: z.number() }))
       .query(async ({ input }) => {
-        const { getMessageFiles } = await import("./db");
+        const { getMessageFiles } = await import("./db.js");
         return await getMessageFiles(input.messageId);
       }),
   }),

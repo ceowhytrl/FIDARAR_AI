@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import { TRPCError } from "@trpc/server";
 
 // Enterprise dailyLimit is Infinity; guard the percentage math against NaN.
@@ -16,7 +16,7 @@ import {
   calculateModelCost,
   CREDIT_CONFIG,
   CREDIT_COSTS,
-} from "./creditSystem";
+} from "./creditSystem.js";
 
 export const creditRouter = router({
   /**

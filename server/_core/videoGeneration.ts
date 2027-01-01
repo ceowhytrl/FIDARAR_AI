@@ -1,4 +1,4 @@
-import { invokeLLM } from "./llm";
+import { invokeLLM } from "./llm.js";
 
 export interface VideoGenerationOptions {
   imageUrl: string;
