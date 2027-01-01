@@ -16,19 +16,27 @@ import {
   refunds,
   subscriptionPlans,
 } from "../drizzle/schema";
-import { eq, desc } from "drizzle-orm";
-import {
-  initiatePayment,
-  verifyPayment,
-  initiateStripePayment,
-  verifyStripePayment,
-} from "./paymentService";
+import { eq, desc, and } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { initiatePayment, verifyPayment } from "./paymentService";
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Database is not configured",
+    });
+  }
+  return db;
+}
 
 export const paymentRouter = router({
   /**
    * Get available subscription plans
    */
   getPlans: protectedProcedure.query(async () => {
+    const db = await requireDb();
     try {
       const plans = await db.query.subscriptionPlans.findMany({
         where: (table) => eq(table.isActive, true),
@@ -37,7 +45,8 @@ export const paymentRouter = router({
       return plans;
     } catch (error) {
       console.error("Error getting subscription plans:", error);
-      throw new Error("Failed to get subscription plans");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
     }
   }),
 
@@ -49,9 +58,20 @@ export const paymentRouter = router({
       z.object({
         planId: z.number(),
         gateway: z.enum(["stripe", "sslcommerz", "bkash", "nagad", "rocket"]),
+        phoneNumber: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      if (
+        (input.gateway === "bkash" || input.gateway === "nagad" || input.gateway === "rocket") &&
+        !input.phoneNumber
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Phone number is required for this payment gateway",
+        });
+      }
       try {
         // Get plan details
         const plan = await db.query.subscriptionPlans.findFirst({
@@ -73,7 +93,7 @@ export const paymentRouter = router({
         });
 
         if (!paymentResponse.success) {
-          throw new Error(paymentResponse.message);
+          throw new TRPCError({ code: "BAD_REQUEST", message: paymentResponse.message || "Payment could not be initiated" });
         }
 
         // Store transaction record
@@ -81,7 +101,7 @@ export const paymentRouter = router({
           await db.insert(stripeTransactions).values({
             userId: ctx.user.id,
             stripePaymentIntentId: paymentResponse.transactionId,
-            amount: Number(plan.price),
+            amount: plan.price,
             currency: plan.currency,
             status: "pending",
             planId: input.planId,
@@ -91,31 +111,31 @@ export const paymentRouter = router({
           await db.insert(bkashTransactions).values({
             userId: ctx.user.id,
             bkashPaymentId: paymentResponse.transactionId,
-            amount: Number(plan.price),
+            amount: plan.price,
             currency: plan.currency,
             status: "pending",
             planId: input.planId,
-            phoneNumber: "",
+            phoneNumber: input.phoneNumber ?? "",
           });
         } else if (input.gateway === "nagad") {
           await db.insert(nagadTransactions).values({
             userId: ctx.user.id,
             nagadPaymentId: paymentResponse.transactionId,
-            amount: Number(plan.price),
+            amount: plan.price,
             currency: plan.currency,
             status: "pending",
             planId: input.planId,
-            phoneNumber: "",
+            phoneNumber: input.phoneNumber ?? "",
           });
         } else if (input.gateway === "rocket") {
           await db.insert(rocketTransactions).values({
             userId: ctx.user.id,
             rocketPaymentId: paymentResponse.transactionId,
-            amount: Number(plan.price),
+            amount: plan.price,
             currency: plan.currency,
             status: "pending",
             planId: input.planId,
-            phoneNumber: "",
+            phoneNumber: input.phoneNumber ?? "",
           });
         }
 
@@ -124,7 +144,7 @@ export const paymentRouter = router({
           userId: ctx.user.id,
           gateway: input.gateway,
           transactionId: paymentResponse.transactionId,
-          amount: Number(plan.price),
+          amount: plan.price,
           currency: plan.currency,
           status: "pending",
           planId: input.planId,
@@ -140,7 +160,8 @@ export const paymentRouter = router({
         };
       } catch (error) {
         console.error("Error initiating payment:", error);
-        throw new Error("Failed to initiate payment");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
       }
     }),
 
@@ -155,6 +176,7 @@ export const paymentRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const verifyResponse = await verifyPayment({
           transactionId: input.transactionId,
@@ -169,13 +191,20 @@ export const paymentRouter = router({
               status: "completed",
               completedAt: new Date(),
             })
-            .where(eq(paymentHistory.transactionId, input.transactionId));
+            .where(
+              and(
+                eq(paymentHistory.transactionId, input.transactionId),
+                eq(paymentHistory.userId, ctx.user.id),
+                eq(paymentHistory.gateway, input.gateway)
+              )
+            );
         }
 
         return verifyResponse;
       } catch (error) {
         console.error("Error verifying payment:", error);
-        throw new Error("Failed to verify payment");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
       }
     }),
 
@@ -183,6 +212,7 @@ export const paymentRouter = router({
    * Get payment history
    */
   getPaymentHistory: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     try {
       const history = await db.query.paymentHistory.findMany({
         where: eq(paymentHistory.userId, ctx.user.id),
@@ -193,7 +223,8 @@ export const paymentRouter = router({
       return history;
     } catch (error) {
       console.error("Error getting payment history:", error);
-      throw new Error("Failed to get payment history");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
     }
   }),
 
@@ -201,15 +232,23 @@ export const paymentRouter = router({
    * Get saved payment methods
    */
   getPaymentMethods: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     try {
       const methods = await db.query.paymentMethods.findMany({
         where: eq(paymentMethods.userId, ctx.user.id),
       });
 
-      return methods;
+      // Never return a full bank account number to the client.
+      return methods.map((m) => ({
+        ...m,
+        accountNumber: m.accountNumber
+          ? `****${m.accountNumber.slice(-4)}`
+          : m.accountNumber,
+      }));
     } catch (error) {
       console.error("Error getting payment methods:", error);
-      throw new Error("Failed to get payment methods");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
     }
   }),
 
@@ -221,7 +260,7 @@ export const paymentRouter = router({
       z.object({
         type: z.enum(["card", "bkash", "nagad", "rocket", "bank_transfer"]),
         isDefault: z.boolean().optional(),
-        cardLastFour: z.string().optional(),
+        cardLastFour: z.string().regex(/^\d{4}$/).optional(),
         cardBrand: z.string().optional(),
         cardExpiry: z.string().optional(),
         phoneNumber: z.string().optional(),
@@ -232,6 +271,7 @@ export const paymentRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const result = await db.insert(paymentMethods).values({
           userId: ctx.user.id,
@@ -242,7 +282,7 @@ export const paymentRouter = router({
           cardExpiry: input.cardExpiry,
           phoneNumber: input.phoneNumber,
           bankName: input.bankName,
-          accountNumber: input.accountNumber,
+          accountNumber: input.accountNumber ? `****${input.accountNumber.slice(-4)}` : input.accountNumber,
           accountHolder: input.accountHolder,
           stripePaymentMethodId: input.stripePaymentMethodId,
         });
@@ -250,11 +290,12 @@ export const paymentRouter = router({
         return {
           success: true,
           message: "Payment method added successfully",
-          methodId: result.insertId,
+          methodId: Number(result[0].insertId),
         };
       } catch (error) {
         console.error("Error adding payment method:", error);
-        throw new Error("Failed to add payment method");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
       }
     }),
 
@@ -264,10 +305,13 @@ export const paymentRouter = router({
   deletePaymentMethod: protectedProcedure
     .input(z.object({ methodId: z.number() }))
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         await db
           .delete(paymentMethods)
-          .where(eq(paymentMethods.id, input.methodId));
+          .where(
+            and(eq(paymentMethods.id, input.methodId), eq(paymentMethods.userId, ctx.user.id))
+          );
 
         return {
           success: true,
@@ -275,7 +319,8 @@ export const paymentRouter = router({
         };
       } catch (error) {
         console.error("Error deleting payment method:", error);
-        throw new Error("Failed to delete payment method");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
       }
     }),
 
@@ -290,6 +335,7 @@ export const paymentRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         // Verify payment belongs to user
         const payment = await db.query.paymentHistory.findFirst({
@@ -312,11 +358,12 @@ export const paymentRouter = router({
         return {
           success: true,
           message: "Refund request submitted successfully",
-          refundId: result.insertId,
+          refundId: Number(result[0].insertId),
         };
       } catch (error) {
         console.error("Error requesting refund:", error);
-        throw new Error("Failed to request refund");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
       }
     }),
 
@@ -324,6 +371,7 @@ export const paymentRouter = router({
    * Get refund history
    */
   getRefundHistory: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     try {
       const refundHistory = await db.query.refunds.findMany({
         where: eq(refunds.userId, ctx.user.id),
@@ -334,7 +382,8 @@ export const paymentRouter = router({
       return refundHistory;
     } catch (error) {
       console.error("Error getting refund history:", error);
-      throw new Error("Failed to get refund history");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment operation failed. Please try again." });
     }
   }),
 });

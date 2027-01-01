@@ -10,7 +10,8 @@ export default function Analytics() {
   const [, navigate] = useLocation();
 
   // Queries
-  const { data: conversations, isLoading: conversationsLoading } = trpc.chat.listConversations.useQuery();
+  const { data: conversations, isLoading: conversationsLoading } = trpc.chat.listConversations.useQuery(undefined, { retry: false });
+  const { data: myAnalytics } = trpc.analytics.getMyAnalytics.useQuery(undefined, { retry: false });
 
   // Calculate analytics
   const analytics = useMemo(() => {
@@ -26,7 +27,8 @@ export default function Analytics() {
     }
 
     const totalConversations = conversations.length;
-    let totalMessages = 0;
+    const totalMessages =
+      myAnalytics && "totalMessages" in myAnalytics ? Number(myAnalytics.totalMessages) || 0 : 0;
     const personalityCount: Record<string, number> = {};
     const messagesByDay: Record<string, number> = {};
     const conversationsByPersonality: Record<string, number> = {};
@@ -36,13 +38,9 @@ export default function Analytics() {
       personalityCount[personality] = (personalityCount[personality] || 0) + 1;
       conversationsByPersonality[personality] = (conversationsByPersonality[personality] || 0) + 1;
 
-      // Estimate messages (in real app, you'd have actual message count)
-      const estimatedMessages = Math.floor(Math.random() * 50) + 5;
-      totalMessages += estimatedMessages;
-
-      // Group by day
+      // Real count: conversations started per day
       const date = new Date(conv.createdAt).toLocaleDateString("bn-BD");
-      messagesByDay[date] = (messagesByDay[date] || 0) + estimatedMessages;
+      messagesByDay[date] = (messagesByDay[date] || 0) + 1;
     });
 
     const personalityDistribution = Object.entries(personalityCount).map(([name, value]) => ({
@@ -61,12 +59,12 @@ export default function Analytics() {
     return {
       totalConversations,
       totalMessages,
-      averageMessagesPerConversation: Math.round(totalMessages / totalConversations),
+      averageMessagesPerConversation: totalConversations > 0 ? Math.round(totalMessages / totalConversations) : 0,
       personalityDistribution,
       messagesByDay: messagesByDayArray,
       conversationsByPersonality,
     };
-  }, [conversations]);
+  }, [conversations, myAnalytics]);
 
   const COLORS = ["#3b82f6", "#8b5cf6", "#ec4899", "#f59e0b"];
 
@@ -169,8 +167,8 @@ export default function Analytics() {
           {/* Messages by Day */}
           <Card>
             <CardHeader>
-              <CardTitle>গত ৭ দিনে বার্তা / Messages (Last 7 Days)</CardTitle>
-              <CardDescription>দৈনিক বার্তা কার্যকলাপ / Daily message activity</CardDescription>
+              <CardTitle>গত ৭ দিনে কথোপকথন / Conversations (Last 7 Days)</CardTitle>
+              <CardDescription>দৈনিক শুরু হওয়া কথোপকথন / Conversations started per day</CardDescription>
             </CardHeader>
             <CardContent>
               {analytics.messagesByDay.length > 0 ? (

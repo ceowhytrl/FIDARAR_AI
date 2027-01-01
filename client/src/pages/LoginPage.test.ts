@@ -11,8 +11,8 @@ describe("LoginPage Component", () => {
   it("renders login form with all required fields", () => {
     render(<LoginPage />);
 
-    expect(screen.getByText("Bayojid AI")).toBeInTheDocument();
-    expect(screen.getByText("Welcome back to your AI workspace")).toBeInTheDocument();
+    expect(screen.getByText("FIDARAR AI")).toBeInTheDocument();
+    expect(screen.getByText("Welcome back to FIDARAR AI by WHYTRL")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("you@example.com")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("••••••••")).toBeInTheDocument();
     expect(screen.getByText("Remember me")).toBeInTheDocument();
@@ -27,7 +27,7 @@ describe("LoginPage Component", () => {
     await user.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText("Please fill in all fields")).toBeInTheDocument();
+      expect(screen.getByText("Please fill in all fields.")).toBeInTheDocument();
     });
   });
 

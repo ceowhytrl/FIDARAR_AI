@@ -1,17 +1,44 @@
 import { z } from "zod";
 import { notifyOwner } from "./notification";
 import { adminProcedure, publicProcedure, router } from "./trpc";
+import {
+  isAiConfigured,
+  isAuthConfigured,
+  isDatabaseConfigured,
+  isPaymentConfigured,
+  isSslCommerzConfigured,
+  isStripeConfigured,
+} from "./env";
 
 export const systemRouter = router({
   health: publicProcedure
     .input(
-      z.object({
-        timestamp: z.number().min(0, "timestamp cannot be negative"),
-      })
+      z
+        .object({
+          timestamp: z.number().min(0, "timestamp cannot be negative"),
+        })
+        .optional()
     )
     .query(() => ({
       ok: true,
+      service: "fidarar-ai",
+      timestamp: new Date().toISOString(),
     })),
+
+  /**
+   * Honest feature status so the UI can label demo / not-configured
+   * states instead of pretending everything is live.
+   */
+  status: publicProcedure.query(() => ({
+    database: isDatabaseConfigured(),
+    auth: isAuthConfigured(),
+    ai: isAiConfigured() ? ("live" as const) : ("demo" as const),
+    payments: {
+      configured: isPaymentConfigured(),
+      stripe: isStripeConfigured(),
+      sslcommerz: isSslCommerzConfigured(),
+    },
+  })),
 
   notifyOwner: adminProcedure
     .input(

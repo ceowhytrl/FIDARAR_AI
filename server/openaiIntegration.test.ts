@@ -1,15 +1,12 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ChatGPTIntegration } from './aiModelIntegration';
 
-describe('OpenAI API Integration', () => {
+describe.skipIf(!process.env.OPENAI_API_KEY)('OpenAI API Integration', () => {
   let chatgpt: ChatGPTIntegration;
   const apiKey = process.env.OPENAI_API_KEY;
 
   beforeAll(() => {
-    if (!apiKey) {
-      throw new Error('OPENAI_API_KEY environment variable is not set');
-    }
-    chatgpt = new ChatGPTIntegration(apiKey);
+    chatgpt = new ChatGPTIntegration(apiKey as string);
   });
 
   it('should validate OpenAI API key by making a test request', async () => {
@@ -37,13 +34,12 @@ describe('OpenAI API Integration', () => {
     expect(response.responseTime).toBeGreaterThan(0);
 
     console.log('✅ OpenAI API কী সফলভাবে যাচাই করা হয়েছে');
-    console.log(`Response: ${response.content.substring(0, 100)}...`);
     console.log(`Tokens used: ${response.tokens}`);
     console.log(`Response time: ${response.responseTime}ms`);
   }, { timeout: 30000 });
 
   it('should handle invalid API key gracefully', async () => {
-    const invalidChatgpt = new ChatGPTIntegration('sk-invalid-key-12345');
+    const invalidChatgpt = new ChatGPTIntegration('invalid-test-key');
     
     const messages = [
       { role: 'user' as const, content: 'Test' }

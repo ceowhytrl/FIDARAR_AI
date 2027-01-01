@@ -50,7 +50,7 @@ export async function generateInvoicePDF(invoice: Invoice): Promise<Buffer> {
   yPosition -= 40;
 
   // কোম্পানি তথ্য
-  page.drawText('Bayojid AI Pro', {
+  page.drawText('FIDARAR AI', {
     x: 50,
     y: yPosition,
     size: fontSize,
@@ -58,7 +58,7 @@ export async function generateInvoicePDF(invoice: Invoice): Promise<Buffer> {
   });
 
   yPosition -= 20;
-  page.drawText('Email: support@bayojidai.com', {
+  page.drawText('Email: ', {
     x: 50,
     y: yPosition,
     size: smallFontSize,
@@ -66,7 +66,7 @@ export async function generateInvoicePDF(invoice: Invoice): Promise<Buffer> {
   });
 
   yPosition -= 15;
-  page.drawText('Website: www.bayojidai.com', {
+  page.drawText('Website: ', {
     x: 50,
     y: yPosition,
     size: smallFontSize,

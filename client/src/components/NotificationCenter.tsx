@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Bell, X, CheckCircle, AlertCircle, Clock } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import { useToast } from '@/hooks/use-toast';
 
 interface Notification {
   id: string;
@@ -38,7 +37,19 @@ export function NotificationCenter() {
 
   useEffect(() => {
     if (deliveryQueue) {
-      setNotifications(deliveryQueue as Notification[]);
+      setNotifications(
+        deliveryQueue.map((record) => ({
+          id: record.id,
+          channels: [record.channel],
+          recipient: record.recipient,
+          subject: record.subject ?? "",
+          message: record.content,
+          status: record.status,
+          attempts: record.attempts,
+          createdAt: new Date(record.createdAt),
+          updatedAt: new Date(record.updatedAt),
+        }))
+      );
     }
   }, [deliveryQueue]);
 

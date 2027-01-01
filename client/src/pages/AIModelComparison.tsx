@@ -1,142 +1,98 @@
+import { useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+
+type AIModel = "chatgpt" | "gemini" | "claude" | "perplexity" | "grok";
+const MODEL_IDS: AIModel[] = ["chatgpt", "gemini", "claude", "perplexity", "grok"];
+
 /**
- * AI Model Comparison Dashboard
- * Compare performance and features of different AI models
+ * Compare real model responses. The model list comes from the server
+ * (aiModels.getAvailableModels) and results from aiModels.compareModels.
+ * No invented accuracy, cost or response-time figures are shown —
+ * only what the server actually returned for this prompt.
  */
-
-import { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { trpc } from '@/lib/trpc';
-
-type AIModel = 'chatgpt' | 'gemini' | 'claude' | 'perplexity' | 'grok';
-
-interface ModelComparison {
-  model: AIModel;
-  name: string;
-  icon: string;
-  responseTime: number;
-  accuracy: number;
-  cost: number;
-  features: string[];
-}
-
 export function AIModelComparison() {
-  const [selectedModels, setSelectedModels] = useState<AIModel[]>(['chatgpt', 'gemini', 'claude']);
-  const [prompt, setPrompt] = useState('');
-  const [comparing, setComparing] = useState(false);
-  const [results, setResults] = useState<Record<string, any>>({});
+  const [selectedModels, setSelectedModels] = useState<AIModel[]>(["chatgpt", "gemini", "claude"]);
+  const [prompt, setPrompt] = useState("");
+  const [results, setResults] = useState<
+    { model: string; modelName: string; content: string; tokens: number; responseTime: number; error?: string }[]
+  >([]);
 
-  const availableModels = trpc.aiModels.getAvailableModels.useQuery();
+  const availableModelsQuery = trpc.aiModels.getAvailableModels.useQuery(undefined, { retry: false });
   const compareModels = trpc.aiModels.compareModels.useMutation();
+  const availableModels = availableModelsQuery.data ?? [];
 
-  const models: Record<AIModel, ModelComparison> = {
-    chatgpt: {
-      model: 'chatgpt',
-      name: 'ChatGPT (GPT-4)',
-      icon: '🤖',
-      responseTime: 1200,
-      accuracy: 92,
-      cost: 0.03,
-      features: ['Code Generation', 'Reasoning', 'Long Context', 'Function Calling'],
-    },
-    gemini: {
-      model: 'gemini',
-      name: 'Google Gemini',
-      icon: '✨',
-      responseTime: 1000,
-      accuracy: 94,
-      cost: 0.005,
-      features: ['Multimodal', 'Vision', 'Long Context', 'Real-time'],
-    },
-    claude: {
-      model: 'claude',
-      name: 'Claude 3 Opus',
-      icon: '🧠',
-      responseTime: 1500,
-      accuracy: 95,
-      cost: 0.015,
-      features: ['Constitutional AI', 'Long Context', 'Reasoning', 'Safety'],
-    },
-    perplexity: {
-      model: 'perplexity',
-      name: 'Perplexity',
-      icon: '🔍',
-      responseTime: 2000,
-      accuracy: 88,
-      cost: 0.002,
-      features: ['Web Search', 'Real-time', 'Citations', 'Research'],
-    },
-    grok: {
-      model: 'grok',
-      name: 'Grok (xAI)',
-      icon: '⚡',
-      responseTime: 1100,
-      accuracy: 90,
-      cost: 0.01,
-      features: ['Real-time', 'Humor', 'Knowledge', 'Speed'],
-    },
-  };
-
-  const handleCompare = async () => {
-    if (!prompt.trim() || selectedModels.length === 0) return;
-
-    setComparing(true);
-    try {
-      const response = await compareModels.mutateAsync({
-        models: selectedModels,
-        prompt,
-      });
-      setResults(response);
-    } finally {
-      setComparing(false);
-    }
-  };
-
-  const toggleModel = (model: AIModel) => {
+  const toggleModel = (model: AIModel) =>
     setSelectedModels((prev) =>
       prev.includes(model) ? prev.filter((m) => m !== model) : [...prev, model]
     );
+
+  const handleCompare = async () => {
+    if (!prompt.trim() || selectedModels.length === 0) return;
+    try {
+      const response = await compareModels.mutateAsync({
+        messages: [{ role: "user", content: prompt.trim() }],
+        models: selectedModels,
+      });
+      setResults(response);
+    } catch {
+      toast.error("Comparison failed. The selected models may not be configured yet.");
+    }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <div className="space-y-6 p-6 max-w-6xl mx-auto">
       <div>
         <h1 className="text-3xl font-bold">AI Model Comparison</h1>
-        <p className="text-gray-600">Compare responses from multiple AI models</p>
+        <p className="text-gray-600">Send one prompt to several models and compare their actual replies.</p>
       </div>
 
-      {/* Model Selection */}
       <Card>
         <CardHeader>
-          <CardTitle>Select Models</CardTitle>
-          <CardDescription>Choose which models to compare</CardDescription>
+          <CardTitle>Select models</CardTitle>
+          <CardDescription>
+            {availableModelsQuery.isLoading
+              ? "Loading models from the server..."
+              : availableModels.length > 0
+                ? "Models reported by the server."
+                : "No models are configured on the server yet."}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            {Object.entries(models).map(([key, model]) => (
-              <button
-                key={key}
-                onClick={() => toggleModel(key as AIModel)}
-                className={`p-4 rounded-lg border-2 transition ${
-                  selectedModels.includes(key as AIModel)
-                    ? 'border-blue-500 bg-blue-50'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <div className="text-3xl mb-2">{model.icon}</div>
-                <div className="font-semibold text-sm">{model.name}</div>
-              </button>
-            ))}
+            {MODEL_IDS.map((modelId) => {
+              const serverModel = availableModels.find((m) => m.id === modelId);
+              const isAvailable = !!serverModel;
+              return (
+                <button
+                  key={modelId}
+                  onClick={() => isAvailable && toggleModel(modelId)}
+                  disabled={!isAvailable}
+                  className={`p-4 rounded-lg border-2 transition text-left ${
+                    selectedModels.includes(modelId) && isAvailable
+                      ? "border-blue-500 bg-blue-50"
+                      : "border-gray-200"
+                  } ${isAvailable ? "hover:border-gray-300" : "opacity-50 cursor-not-allowed"}`}
+                >
+                  <div className="text-3xl mb-2">{serverModel?.icon ?? "🤖"}</div>
+                  <div className="font-semibold text-sm">{serverModel?.name ?? modelId}</div>
+                  <div className="text-xs text-gray-500 mt-1">
+                    {isAvailable ? serverModel.description : "Not configured"}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
 
-      {/* Prompt Input */}
       <Card>
         <CardHeader>
-          <CardTitle>Test Prompt</CardTitle>
+          <CardTitle>Test prompt</CardTitle>
           <CardDescription>Enter a prompt to compare model responses</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -148,179 +104,57 @@ export function AIModelComparison() {
           />
           <Button
             onClick={handleCompare}
-            disabled={comparing || !prompt.trim() || selectedModels.length === 0}
+            disabled={compareModels.isPending || !prompt.trim() || selectedModels.length === 0}
             className="w-full"
           >
-            {comparing ? 'Comparing...' : 'Compare Models'}
+            {compareModels.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Comparing...
+              </>
+            ) : (
+              "Compare models"
+            )}
           </Button>
         </CardContent>
       </Card>
 
-      {/* Comparison Results */}
-      {Object.keys(results).length > 0 && (
+      {results.length > 0 && (
         <div className="space-y-4">
           <h2 className="text-2xl font-bold">Results</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {selectedModels.map((modelKey) => {
-              const model = models[modelKey];
-              const result = results[modelKey];
-
-              return (
-                <Card key={modelKey}>
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <CardTitle className="flex items-center gap-2">
-                          <span className="text-2xl">{model.icon}</span>
-                          {model.name}
-                        </CardTitle>
-                      </div>
-                      <Badge variant="outline">
-                        {result?.responseTime || model.responseTime}ms
-                      </Badge>
+            {results.map((result) => (
+              <Card key={result.model}>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle>{result.modelName}</CardTitle>
+                    <Badge variant="outline">{result.responseTime}ms</Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {result.error ? (
+                    <div className="text-red-500 text-sm">
+                      This model could not answer. It may not be configured yet.
                     </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {result?.error ? (
-                      <div className="text-red-500 text-sm">Error: {result.error}</div>
-                    ) : (
-                      <>
-                        <div className="bg-gray-50 p-4 rounded-lg max-h-64 overflow-y-auto">
-                          <p className="text-sm text-gray-700">{result?.content}</p>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                          <div>
-                            <span className="text-gray-600">Tokens:</span>
-                            <p className="font-semibold">{result?.tokens || 0}</p>
-                          </div>
-                          <div>
-                            <span className="text-gray-600">Accuracy:</span>
-                            <p className="font-semibold">{model.accuracy}%</p>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
+                  ) : (
+                    <>
+                      <div className="bg-gray-50 p-4 rounded-lg max-h-64 overflow-y-auto">
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap">{result.content}</p>
+                      </div>
+                      <p className="text-sm text-gray-600">
+                        Tokens reported by the server:{" "}
+                        <span className="font-semibold text-gray-900">{result.tokens}</span>
+                      </p>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </div>
       )}
-
-      {/* Model Features Comparison */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Feature Comparison</CardTitle>
-          <CardDescription>Key features of each model</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2 px-4">Model</th>
-                  <th className="text-center py-2 px-4">Response Time</th>
-                  <th className="text-center py-2 px-4">Accuracy</th>
-                  <th className="text-center py-2 px-4">Cost/1K Tokens</th>
-                  <th className="text-left py-2 px-4">Features</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedModels.map((modelKey) => {
-                  const model = models[modelKey];
-                  return (
-                    <tr key={modelKey} className="border-b hover:bg-gray-50">
-                      <td className="py-3 px-4 font-semibold">
-                        <span className="mr-2">{model.icon}</span>
-                        {model.name}
-                      </td>
-                      <td className="text-center py-3 px-4">{model.responseTime}ms</td>
-                      <td className="text-center py-3 px-4">{model.accuracy}%</td>
-                      <td className="text-center py-3 px-4">${model.cost}</td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap gap-1">
-                          {model.features.map((feature) => (
-                            <Badge key={feature} variant="secondary" className="text-xs">
-                              {feature}
-                            </Badge>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Performance Metrics */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Performance Metrics</CardTitle>
-          <CardDescription>Detailed performance analysis</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {selectedModels.map((modelKey) => {
-              const model = models[modelKey];
-              return (
-                <div key={modelKey} className="space-y-4">
-                  <h4 className="font-semibold flex items-center gap-2">
-                    <span className="text-xl">{model.icon}</span>
-                    {model.name}
-                  </h4>
-
-                  {/* Response Time Bar */}
-                  <div>
-                    <div className="flex justify-between text-sm mb-1">
-                      <span>Response Time</span>
-                      <span>{model.responseTime}ms</span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div
-                        className="bg-blue-500 h-2 rounded-full"
-                        style={{ width: `${Math.min((model.responseTime / 2000) * 100, 100)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Accuracy Bar */}
-                  <div>
-                    <div className="flex justify-between text-sm mb-1">
-                      <span>Accuracy</span>
-                      <span>{model.accuracy}%</span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div
-                        className="bg-green-500 h-2 rounded-full"
-                        style={{ width: `${model.accuracy}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Cost Bar */}
-                  <div>
-                    <div className="flex justify-between text-sm mb-1">
-                      <span>Cost Efficiency</span>
-                      <span>${model.cost}/1K</span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div
-                        className="bg-purple-500 h-2 rounded-full"
-                        style={{ width: `${Math.min((model.cost / 0.03) * 100, 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }
+
+export default AIModelComparison;

@@ -17,7 +17,7 @@ export interface DunningEvent {
   attemptCount: number;
   maxAttempts: number;
   status: DunningStatus;
-  nextRetryDate?: Date;
+  nextRetryDate?: Date | null;
   lastAttemptDate: Date;
   createdAt: Date;
   resolvedAt?: Date;
@@ -202,7 +202,7 @@ We attempted to process a payment of $${event.amount.toFixed(2)} ${event.currenc
 If you have any questions, please contact our support team.
 
 Best regards,
-Bayojid AI Pro Team
+FIDARAR AI Team
     `,
   };
 }

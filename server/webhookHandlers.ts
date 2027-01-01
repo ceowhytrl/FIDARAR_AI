@@ -1,18 +1,59 @@
 /**
  * Webhook Handlers for Payment Gateways
- * Handles payment confirmation callbacks from all gateways
+ * Handles payment confirmation callbacks from all gateways.
+ *
+ * SECURITY: these handlers trust the payload they are given. Callers MUST
+ * verify the gateway signature / validation API before invoking them;
+ * never wire them directly to an unauthenticated HTTP route.
  */
 
 import { stripeTransactions, bkashTransactions, nagadTransactions, rocketTransactions, paymentHistory } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { getDb } from "./db";
 
+interface StripeWebhookEvent {
+  type: string;
+  data: { object: { id: string } };
+}
+
+interface SSLCommerzWebhookData {
+  status?: string;
+  tran_id?: string;
+  val_id?: string;
+  currency?: string;
+  amount?: string | number;
+}
+
+interface BKashWebhookData {
+  statusCode?: string;
+  statusMessage?: string;
+  trxID?: string;
+  amount?: string | number;
+}
+
+interface NagadWebhookData {
+  status?: string;
+  orderId?: string;
+  amount?: string | number;
+}
+
+interface RocketWebhookData {
+  status?: string;
+  trxId?: string;
+  amount?: string | number;
+}
+
+function amountMatches(expected: string, actual: string | number | undefined): boolean {
+  if (actual === undefined) return true; // gateway did not send an amount
+  return Math.abs(Number(expected) - Number(actual)) < 0.01;
+}
+
 /**
  * Handle Stripe webhook events
  */
-export async function handleStripeWebhook(event: any) {
+export async function handleStripeWebhook(event: StripeWebhookEvent) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("Database is not configured");
   try {
     switch (event.type) {
       case "payment_intent.succeeded":
@@ -22,7 +63,7 @@ export async function handleStripeWebhook(event: any) {
         await db
           .update(stripeTransactions)
           .set({
-            status: "completed",
+            status: "succeeded",
             completedAt: new Date(),
           })
           .where(eq(stripeTransactions.stripePaymentIntentId, paymentIntent.id));
@@ -67,18 +108,19 @@ export async function handleStripeWebhook(event: any) {
     return { success: true };
   } catch (error) {
     console.error("Error handling Stripe webhook:", error);
-    throw error;
+    throw new Error("Webhook processing failed");
   }
 }
 
 /**
  * Handle SSLCommerz webhook events
  */
-export async function handleSSLCommerzWebhook(data: any) {
+export async function handleSSLCommerzWebhook(data: SSLCommerzWebhookData) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("Database is not configured");
   try {
-    const { status, tran_id, val_id, currency, amount } = data;
+    const { status, tran_id, amount } = data;
+    if (!tran_id) return { success: false };
 
     if (status === "VALID") {
       // Payment verified
@@ -86,7 +128,7 @@ export async function handleSSLCommerzWebhook(data: any) {
         where: eq(paymentHistory.transactionId, tran_id),
       });
 
-      if (payment) {
+      if (payment && amountMatches(payment.amount, amount)) {
         await db
           .update(paymentHistory)
           .set({
@@ -96,6 +138,9 @@ export async function handleSSLCommerzWebhook(data: any) {
           .where(eq(paymentHistory.transactionId, tran_id));
 
         // Subscription activation will be handled in the payment verification flow
+      } else if (payment) {
+        console.error("SSLCommerz webhook amount mismatch; not marking completed");
+        return { success: false };
       }
     } else if (status === "FAILED") {
       // Payment failed
@@ -110,18 +155,19 @@ export async function handleSSLCommerzWebhook(data: any) {
     return { success: true };
   } catch (error) {
     console.error("Error handling SSLCommerz webhook:", error);
-    throw error;
+    throw new Error("Webhook processing failed");
   }
 }
 
 /**
  * Handle bKash webhook events
  */
-export async function handleBKashWebhook(data: any) {
+export async function handleBKashWebhook(data: BKashWebhookData) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("Database is not configured");
   try {
-    const { statusCode, statusMessage, trxID, amount } = data;
+    const { statusCode, trxID, amount } = data;
+    if (!trxID) return { success: false };
 
     if (statusCode === "0000") {
       // Payment successful
@@ -129,7 +175,7 @@ export async function handleBKashWebhook(data: any) {
         where: eq(bkashTransactions.bkashPaymentId, trxID),
       });
 
-      if (transaction) {
+      if (transaction && amountMatches(transaction.amount, amount)) {
         await db
           .update(bkashTransactions)
           .set({
@@ -169,18 +215,19 @@ export async function handleBKashWebhook(data: any) {
     return { success: true };
   } catch (error) {
     console.error("Error handling bKash webhook:", error);
-    throw error;
+    throw new Error("Webhook processing failed");
   }
 }
 
 /**
  * Handle Nagad webhook events
  */
-export async function handleNagadWebhook(data: any) {
+export async function handleNagadWebhook(data: NagadWebhookData) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("Database is not configured");
   try {
     const { status, orderId, amount } = data;
+    if (!orderId) return { success: false };
 
     if (status === "success") {
       // Payment successful
@@ -188,7 +235,7 @@ export async function handleNagadWebhook(data: any) {
         where: eq(nagadTransactions.nagadPaymentId, orderId),
       });
 
-      if (transaction) {
+      if (transaction && amountMatches(transaction.amount, amount)) {
         await db
           .update(nagadTransactions)
           .set({
@@ -228,18 +275,19 @@ export async function handleNagadWebhook(data: any) {
     return { success: true };
   } catch (error) {
     console.error("Error handling Nagad webhook:", error);
-    throw error;
+    throw new Error("Webhook processing failed");
   }
 }
 
 /**
  * Handle Rocket webhook events
  */
-export async function handleRocketWebhook(data: any) {
+export async function handleRocketWebhook(data: RocketWebhookData) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("Database is not configured");
   try {
     const { status, trxId, amount } = data;
+    if (!trxId) return { success: false };
 
     if (status === "completed") {
       // Payment successful
@@ -247,7 +295,7 @@ export async function handleRocketWebhook(data: any) {
         where: eq(rocketTransactions.rocketPaymentId, trxId),
       });
 
-      if (transaction) {
+      if (transaction && amountMatches(transaction.amount, amount)) {
         await db
           .update(rocketTransactions)
           .set({
@@ -287,6 +335,6 @@ export async function handleRocketWebhook(data: any) {
     return { success: true };
   } catch (error) {
     console.error("Error handling Rocket webhook:", error);
-    throw error;
+    throw new Error("Webhook processing failed");
   }
 }

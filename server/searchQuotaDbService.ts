@@ -3,9 +3,15 @@
  * Migrates search index and user quotas from in-memory to Drizzle ORM
  */
 
-import { db } from "./db";
+import { getDb } from "./db";
 import { searchIndex, userQuotas, userPreferences } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not configured");
+  return db;
+}
 
 // ===== SEARCH INDEX =====
 
@@ -23,6 +29,7 @@ export interface SearchIndexData {
  */
 export async function saveSearchIndex(data: SearchIndexData) {
   try {
+    const db = await requireDb();
     await db.insert(searchIndex).values({
       userId: data.userId,
       conversationId: data.conversationId,
@@ -35,7 +42,7 @@ export async function saveSearchIndex(data: SearchIndexData) {
     return { success: true, messageId: data.messageId };
   } catch (error) {
     console.error("Error saving search index:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -44,6 +51,7 @@ export async function saveSearchIndex(data: SearchIndexData) {
  */
 export async function searchUserConversations(userId: number, query: string, limit: number = 20) {
   try {
+    const db = await requireDb();
     const results = await db
       .select()
       .from(searchIndex)
@@ -53,12 +61,12 @@ export async function searchUserConversations(userId: number, query: string, lim
     // Filter by query (simple text matching)
     return results.filter(
       (r) =>
-        r.keywords?.includes(query.toLowerCase()) ||
+        r.keywords?.toLowerCase().includes(query.toLowerCase()) ||
         r.content?.toLowerCase().includes(query.toLowerCase())
     );
   } catch (error) {
     console.error("Error searching conversations:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -67,6 +75,7 @@ export async function searchUserConversations(userId: number, query: string, lim
  */
 export async function getTrendingTopics(limit: number = 10) {
   try {
+    const db = await requireDb();
     const allResults = await db.select().from(searchIndex);
 
     // Count keyword frequencies
@@ -90,7 +99,7 @@ export async function getTrendingTopics(limit: number = 10) {
     return trending;
   } catch (error) {
     console.error("Error getting trending topics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -99,11 +108,12 @@ export async function getTrendingTopics(limit: number = 10) {
  */
 export async function deleteUserSearchIndex(userId: number) {
   try {
+    const db = await requireDb();
     await db.delete(searchIndex).where(eq(searchIndex.userId, userId));
     return { success: true, userId };
   } catch (error) {
     console.error("Error deleting search index:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -129,6 +139,7 @@ export interface QuotaData {
  */
 export async function saveUserQuota(data: QuotaData) {
   try {
+    const db = await requireDb();
     const existing = await db
       .select()
       .from(userQuotas)
@@ -173,7 +184,7 @@ export async function saveUserQuota(data: QuotaData) {
     return { success: true, userId: data.userId };
   } catch (error) {
     console.error("Error saving user quota:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -182,6 +193,7 @@ export async function saveUserQuota(data: QuotaData) {
  */
 export async function getUserQuota(userId: number) {
   try {
+    const db = await requireDb();
     const result = await db
       .select()
       .from(userQuotas)
@@ -191,7 +203,7 @@ export async function getUserQuota(userId: number) {
     return result[0] || null;
   } catch (error) {
     console.error("Error fetching user quota:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -217,7 +229,7 @@ export async function hasExceededQuota(userId: number, quotaType: string): Promi
     return current.limit > 0 && current.used >= current.limit;
   } catch (error) {
     console.error("Error checking quota:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -229,7 +241,7 @@ export async function incrementQuotaUsage(userId: number, quotaType: string, amo
     const quota = await getUserQuota(userId);
     if (!quota) return { success: false };
 
-    const updates: Record<string, any> = { updatedAt: new Date() };
+    const updates: Partial<typeof userQuotas.$inferInsert> = { updatedAt: new Date() };
 
     switch (quotaType) {
       case "messages":
@@ -247,14 +259,23 @@ export async function incrementQuotaUsage(userId: number, quotaType: string, amo
       case "collaborations":
         updates.collaborationsUsed = (quota.collaborationsUsed || 0) + amount;
         break;
+      default:
+        return { success: false };
     }
 
+    const db = await requireDb();
     await db.update(userQuotas).set(updates).where(eq(userQuotas.userId, userId));
 
-    return { success: true, userId, quotaType, newUsage: updates[`${quotaType}Used`] };
+    const newUsage =
+      updates.messagesUsed ??
+      updates.apiCallsUsed ??
+      updates.exportsUsed ??
+      updates.storageUsed ??
+      updates.collaborationsUsed;
+    return { success: true, userId, quotaType, newUsage };
   } catch (error) {
     console.error("Error incrementing quota:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -263,6 +284,7 @@ export async function incrementQuotaUsage(userId: number, quotaType: string, amo
  */
 export async function resetMonthlyQuotas() {
   try {
+    const db = await requireDb();
     const allQuotas = await db.select().from(userQuotas);
 
     for (const quota of allQuotas) {
@@ -281,7 +303,7 @@ export async function resetMonthlyQuotas() {
     return { success: true, count: allQuotas.length };
   } catch (error) {
     console.error("Error resetting quotas:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -302,6 +324,7 @@ export interface PreferencesData {
  */
 export async function saveUserPreferences(data: PreferencesData) {
   try {
+    const db = await requireDb();
     const existing = await db
       .select()
       .from(userPreferences)
@@ -336,7 +359,7 @@ export async function saveUserPreferences(data: PreferencesData) {
     return { success: true, userId: data.userId };
   } catch (error) {
     console.error("Error saving user preferences:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -345,6 +368,7 @@ export async function saveUserPreferences(data: PreferencesData) {
  */
 export async function getUserPreferences(userId: number) {
   try {
+    const db = await requireDb();
     const result = await db
       .select()
       .from(userPreferences)
@@ -354,6 +378,6 @@ export async function getUserPreferences(userId: number) {
     return result[0] || null;
   } catch (error) {
     console.error("Error fetching user preferences:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }

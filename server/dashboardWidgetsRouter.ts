@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { protectedProcedure, router } from "./_core/trpc";
+import { randomUUID } from "crypto";
 
 interface Widget {
   id: string;
@@ -53,7 +54,7 @@ export const dashboardWidgetsRouter = router({
             type: z.enum(["metric", "chart", "table", "list"]),
             title: z.string(),
             size: z.enum(["small", "medium", "large"]),
-            config: z.record(z.unknown()),
+            config: z.record(z.string(), z.unknown()),
             isVisible: z.boolean(),
           })
         ),
@@ -62,7 +63,7 @@ export const dashboardWidgetsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const dashboard: DashboardLayout = {
-        id: `dashboard-${Date.now()}`,
+        id: `dashboard-${randomUUID()}`,
         userId: ctx.user.id,
         name: input.name,
         widgets: input.widgets,
@@ -92,7 +93,7 @@ export const dashboardWidgetsRouter = router({
               type: z.enum(["metric", "chart", "table", "list"]),
               title: z.string(),
               size: z.enum(["small", "medium", "large"]),
-              config: z.record(z.unknown()),
+              config: z.record(z.string(), z.unknown()),
               isVisible: z.boolean(),
             })
           )
@@ -123,7 +124,7 @@ export const dashboardWidgetsRouter = router({
       const dashboards = userDashboards.get(ctx.user.id) || [];
       const filtered = dashboards.filter((d) => d.id !== input.dashboardId);
       userDashboards.set(ctx.user.id, filtered);
-      return { success: true };
+      return { success: filtered.length !== dashboards.length };
     }),
 
   // Add widget to dashboard
@@ -136,7 +137,7 @@ export const dashboardWidgetsRouter = router({
           type: z.enum(["metric", "chart", "table", "list"]),
           title: z.string(),
           size: z.enum(["small", "medium", "large"]),
-          config: z.record(z.unknown()),
+          config: z.record(z.string(), z.unknown()),
           isVisible: z.boolean(),
         }),
       })
@@ -185,7 +186,7 @@ export const dashboardWidgetsRouter = router({
         widgetId: z.string(),
         title: z.string().optional(),
         size: z.enum(["small", "medium", "large"]).optional(),
-        config: z.record(z.unknown()).optional(),
+        config: z.record(z.string(), z.unknown()).optional(),
         isVisible: z.boolean().optional(),
       })
     )
@@ -224,12 +225,9 @@ export const dashboardWidgetsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const dashboards = userDashboards.get(ctx.user.id) || [];
 
-      // Unset all defaults
-      dashboards.forEach((d) => (d.isDefault = false));
-
-      // Set new default
       const dashboard = dashboards.find((d) => d.id === input.dashboardId);
       if (dashboard) {
+        dashboards.forEach((d) => (d.isDefault = false));
         dashboard.isDefault = true;
       }
 
@@ -253,7 +251,7 @@ export const dashboardWidgetsRouter = router({
       }
 
       const cloned: DashboardLayout = {
-        id: `dashboard-${Date.now()}`,
+        id: `dashboard-${randomUUID()}`,
         userId: ctx.user.id,
         name: input.newName,
         widgets: JSON.parse(JSON.stringify(original.widgets)),

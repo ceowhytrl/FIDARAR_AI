@@ -1,9 +1,21 @@
 /**
  * Payment Service - Unified payment handling for all gateways
- * Supports: Stripe, SSLCommerz, bKash, Nagad, Rocket
+ *
+ * Honesty rules:
+ * - No mock payment URLs, and credentials/tokens are never placed in a
+ *   URL returned to the client.
+ * - Gateways without a real integration (bKash, Nagad, Rocket) report
+ *   "not available yet" instead of fake success, even if env vars exist.
+ * - Stripe and SSLCommerz run for real when configured, and report
+ *   "not configured yet" when they are not.
  */
 
 import Stripe from "stripe";
+import {
+  createPaymentRequest,
+  verifyPaymentResponse,
+  SSLCOMMERZ_NOT_CONFIGURED_MESSAGE,
+} from "./sslcommerz";
 
 interface PaymentInitiateRequest {
   userId: number;
@@ -37,19 +49,35 @@ interface VerifyResponse {
   amount?: number;
 }
 
-/**
- * Initialize Stripe payment
- */
-export async function initiateStripePayment(request: PaymentInitiateRequest): Promise<PaymentResponse> {
-  try {
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
-      apiVersion: "2024-06-20",
-    });
+export const STRIPE_NOT_CONFIGURED_MESSAGE =
+  "Card payment is not configured yet";
 
+function getStripeClient(): Stripe | null {
+  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
+  if (!key) return null;
+  return new Stripe(key);
+}
+
+/**
+ * Initialize Stripe payment (real PaymentIntent when configured)
+ */
+export async function initiateStripePayment(
+  request: PaymentInitiateRequest
+): Promise<PaymentResponse> {
+  const stripe = getStripeClient();
+  if (!stripe) {
+    return {
+      success: false,
+      transactionId: "",
+      message: STRIPE_NOT_CONFIGURED_MESSAGE,
+    };
+  }
+  try {
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: Math.round(request.amount * 100), // Convert to cents
+      amount: Math.round(request.amount * 100),
       currency: request.currency.toLowerCase(),
-      description: request.description || `Subscription Plan - User ${request.userId}`,
+      description:
+        request.description || `Subscription Plan - User ${request.userId}`,
       metadata: {
         userId: request.userId.toString(),
         planId: request.planId.toString(),
@@ -68,191 +96,84 @@ export async function initiateStripePayment(request: PaymentInitiateRequest): Pr
     return {
       success: false,
       transactionId: "",
-      message: "Failed to initiate Stripe payment",
+      message: "Failed to initiate card payment",
     };
   }
 }
 
 /**
- * Initiate SSLCommerz payment
+ * Initiate SSLCommerz payment via the real session API.
+ * The amount is taken from the plan row in the database (inside
+ * createPaymentRequest), and only the GatewayPageURL comes back.
  */
-export async function initiateSSLCommerzPayment(request: PaymentInitiateRequest): Promise<PaymentResponse> {
+export async function initiateSSLCommerzPayment(
+  request: PaymentInitiateRequest
+): Promise<PaymentResponse> {
   try {
-    // SSLCommerz API endpoint
-    const endpoint = "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
-
-    const storeId = process.env.SSLCOMMERZ_STORE_ID;
-    const storePassword = process.env.SSLCOMMERZ_STORE_PASS;
-
-    if (!storeId || !storePassword) {
-      throw new Error("SSLCommerz credentials not configured");
-    }
-
-    const postData = {
-      store_id: storeId,
-      store_passwd: storePassword,
-      total_amount: request.amount,
-      currency: request.currency,
-      tran_id: `${request.userId}-${Date.now()}`,
-      success_url: `${process.env.APP_URL}/payment/success`,
-      fail_url: `${process.env.APP_URL}/payment/failed`,
-      cancel_url: `${process.env.APP_URL}/payment/cancelled`,
-      cus_name: `User ${request.userId}`,
-      cus_email: `user${request.userId}@bayojidai.com`,
-      cus_phone: "01700000000",
-      product_name: `Plan ${request.planId}`,
-      product_category: "subscription",
-      product_profile: "general",
-      multi_card_name: "mastercard,visacard,amexcard,bkash,nagad,rocket",
-    };
-
-    // TODO: Make actual API call to SSLCommerz
-    // For now, return mock response
+    const result = await createPaymentRequest(
+      request.userId,
+      request.planId,
+      request.metadata?.customerEmail || "",
+      request.metadata?.customerName || "Customer",
+      request.metadata?.customerPhone || ""
+    );
     return {
       success: true,
-      transactionId: postData.tran_id,
-      paymentUrl: `${endpoint}?${new URLSearchParams(postData as any).toString()}`,
+      transactionId: result.transactionId,
+      paymentUrl: result.paymentUrl,
       message: "SSLCommerz payment initiated",
     };
   } catch (error) {
     console.error("SSLCommerz payment error:", error);
-    return {
-      success: false,
-      transactionId: "",
-      message: "Failed to initiate SSLCommerz payment",
-    };
+    const message =
+      error instanceof Error &&
+      error.message === SSLCOMMERZ_NOT_CONFIGURED_MESSAGE
+        ? SSLCOMMERZ_NOT_CONFIGURED_MESSAGE
+        : "Failed to initiate SSLCommerz payment";
+    return { success: false, transactionId: "", message };
   }
 }
 
 /**
- * Initiate bKash payment
+ * bKash / Nagad / Rocket have no real API integration in this codebase
+ * yet. Report that honestly instead of returning a mock payment URL.
  */
-export async function initiateBkashPayment(request: PaymentInitiateRequest): Promise<PaymentResponse> {
-  try {
-    // bKash API endpoint
-    const endpoint = "https://checkout.sandbox.bka.sh/api/checkout/payment/create";
-
-    const bkashToken = process.env.BKASH_TOKEN;
-
-    if (!bkashToken) {
-      throw new Error("bKash token not configured");
-    }
-
-    const payload = {
-      mode: "0011",
-      payerReference: `USER-${request.userId}`,
-      callbackURL: `${process.env.APP_URL}/payment/bkash/callback`,
-      amount: request.amount,
-      currency: request.currency,
-      intent: "sale",
-      merchantInvoiceNumber: `INV-${request.userId}-${Date.now()}`,
-    };
-
-    // TODO: Make actual API call to bKash
-    // For now, return mock response
-    return {
-      success: true,
-      transactionId: payload.merchantInvoiceNumber,
-      paymentUrl: `${endpoint}?token=${bkashToken}`,
-      message: "bKash payment initiated",
-    };
-  } catch (error) {
-    console.error("bKash payment error:", error);
-    return {
-      success: false,
-      transactionId: "",
-      message: "Failed to initiate bKash payment",
-    };
-  }
+export async function initiateBkashPayment(
+  _request: PaymentInitiateRequest
+): Promise<PaymentResponse> {
+  return {
+    success: false,
+    transactionId: "",
+    message: "bKash payment is not available yet",
+  };
 }
 
-/**
- * Initiate Nagad payment
- */
-export async function initiateNagadPayment(request: PaymentInitiateRequest): Promise<PaymentResponse> {
-  try {
-    // Nagad API endpoint
-    const endpoint = "https://api.sandbox.nagad.com.bd/api/dfs/initiate-payment";
-
-    const nagadMerchantId = process.env.NAGAD_MERCHANT_ID;
-    const nagadMerchantPassword = process.env.NAGAD_MERCHANT_PASSWORD;
-
-    if (!nagadMerchantId || !nagadMerchantPassword) {
-      throw new Error("Nagad credentials not configured");
-    }
-
-    const payload = {
-      merchantId: nagadMerchantId,
-      orderId: `ORD-${request.userId}-${Date.now()}`,
-      amount: request.amount,
-      currencyCode: "050", // BDT
-      orderDescription: request.description || `Subscription Plan ${request.planId}`,
-      failureCallbackUrl: `${process.env.APP_URL}/payment/nagad/failed`,
-      successCallbackUrl: `${process.env.APP_URL}/payment/nagad/success`,
-    };
-
-    // TODO: Make actual API call to Nagad
-    // For now, return mock response
-    return {
-      success: true,
-      transactionId: payload.orderId,
-      message: "Nagad payment initiated",
-    };
-  } catch (error) {
-    console.error("Nagad payment error:", error);
-    return {
-      success: false,
-      transactionId: "",
-      message: "Failed to initiate Nagad payment",
-    };
-  }
+export async function initiateNagadPayment(
+  _request: PaymentInitiateRequest
+): Promise<PaymentResponse> {
+  return {
+    success: false,
+    transactionId: "",
+    message: "Nagad payment is not available yet",
+  };
 }
 
-/**
- * Initiate Rocket payment
- */
-export async function initiateRocketPayment(request: PaymentInitiateRequest): Promise<PaymentResponse> {
-  try {
-    // Rocket API endpoint
-    const endpoint = "https://api.sandbox.rocket.com.bd/api/payment/initiate";
-
-    const rocketApiKey = process.env.ROCKET_API_KEY;
-
-    if (!rocketApiKey) {
-      throw new Error("Rocket API key not configured");
-    }
-
-    const payload = {
-      apiKey: rocketApiKey,
-      transactionId: `TXN-${request.userId}-${Date.now()}`,
-      amount: request.amount,
-      currency: request.currency,
-      description: request.description || `Subscription Plan ${request.planId}`,
-      returnUrl: `${process.env.APP_URL}/payment/rocket/callback`,
-      cancelUrl: `${process.env.APP_URL}/payment/rocket/cancelled`,
-    };
-
-    // TODO: Make actual API call to Rocket
-    // For now, return mock response
-    return {
-      success: true,
-      transactionId: payload.transactionId,
-      message: "Rocket payment initiated",
-    };
-  } catch (error) {
-    console.error("Rocket payment error:", error);
-    return {
-      success: false,
-      transactionId: "",
-      message: "Failed to initiate Rocket payment",
-    };
-  }
+export async function initiateRocketPayment(
+  _request: PaymentInitiateRequest
+): Promise<PaymentResponse> {
+  return {
+    success: false,
+    transactionId: "",
+    message: "Rocket payment is not available yet",
+  };
 }
 
 /**
  * Initiate payment with any gateway
  */
-export async function initiatePayment(request: PaymentInitiateRequest): Promise<PaymentResponse> {
+export async function initiatePayment(
+  request: PaymentInitiateRequest
+): Promise<PaymentResponse> {
   switch (request.gateway) {
     case "stripe":
       return initiateStripePayment(request);
@@ -274,19 +195,28 @@ export async function initiatePayment(request: PaymentInitiateRequest): Promise<
 }
 
 /**
- * Verify Stripe payment
+ * Verify Stripe payment (real PaymentIntent lookup when configured)
  */
-export async function verifyStripePayment(paymentIntentId: string): Promise<VerifyResponse> {
-  try {
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
-      apiVersion: "2024-06-20",
-    });
-
-    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
-
+export async function verifyStripePayment(
+  paymentIntentId: string
+): Promise<VerifyResponse> {
+  const stripe = getStripeClient();
+  if (!stripe) {
     return {
-      success: paymentIntent.status === "succeeded",
-      status: paymentIntent.status === "succeeded" ? "completed" : "pending",
+      success: false,
+      status: "failed",
+      message: STRIPE_NOT_CONFIGURED_MESSAGE,
+    };
+  }
+  try {
+    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const succeeded = paymentIntent.status === "succeeded";
+    const failed =
+      paymentIntent.status === "canceled" ||
+      paymentIntent.status === "requires_payment_method";
+    return {
+      success: succeeded,
+      status: succeeded ? "completed" : failed ? "failed" : "pending",
       message: `Payment status: ${paymentIntent.status}`,
       amount: paymentIntent.amount ? paymentIntent.amount / 100 : undefined,
     };
@@ -295,45 +225,73 @@ export async function verifyStripePayment(paymentIntentId: string): Promise<Veri
     return {
       success: false,
       status: "failed",
-      message: "Failed to verify Stripe payment",
+      message: "Failed to verify card payment",
     };
   }
 }
 
 /**
- * Verify payment with any gateway
+ * Verify payment with any gateway.
+ * SSLCommerz verification needs the provider val_id (paymentId) and is
+ * confirmed server-to-server; bKash/Nagad/Rocket verification is not
+ * implemented and never claims success.
  */
-export async function verifyPayment(request: PaymentVerifyRequest): Promise<VerifyResponse> {
+export async function verifyPayment(
+  request: PaymentVerifyRequest
+): Promise<VerifyResponse> {
   switch (request.gateway) {
     case "stripe":
       return verifyStripePayment(request.transactionId);
-    case "sslcommerz":
-      // TODO: Implement SSLCommerz verification
-      return {
-        success: false,
-        status: "pending",
-        message: "SSLCommerz verification not yet implemented",
-      };
+    case "sslcommerz": {
+      if (!request.paymentId) {
+        return {
+          success: false,
+          status: "pending",
+          message:
+            "SSLCommerz verification requires the validation ID (val_id)",
+        };
+      }
+      try {
+        const result = await verifyPaymentResponse({
+          tran_id: request.transactionId,
+          val_id: request.paymentId,
+        });
+        return {
+          success: result.success && result.status === "completed",
+          status:
+            result.status === "completed"
+              ? "completed"
+              : result.status === "failed" || result.status === "cancelled"
+                ? "failed"
+                : "pending",
+          message: result.message,
+        };
+      } catch (error) {
+        console.error("SSLCommerz verification error:", error);
+        return {
+          success: false,
+          status: "pending",
+          message: "SSLCommerz verification is temporarily unavailable",
+        };
+      }
+    }
     case "bkash":
-      // TODO: Implement bKash verification
       return {
         success: false,
         status: "pending",
-        message: "bKash verification not yet implemented",
+        message: "bKash verification is not available yet",
       };
     case "nagad":
-      // TODO: Implement Nagad verification
       return {
         success: false,
         status: "pending",
-        message: "Nagad verification not yet implemented",
+        message: "Nagad verification is not available yet",
       };
     case "rocket":
-      // TODO: Implement Rocket verification
       return {
         success: false,
         status: "pending",
-        message: "Rocket verification not yet implemented",
+        message: "Rocket verification is not available yet",
       };
     default:
       return {

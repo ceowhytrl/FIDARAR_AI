@@ -3,10 +3,8 @@
  * Provides endpoints for testing notification delivery across all channels
  */
 
-import { notifyOwner } from './server/_core/notification';
-import { sendEmail } from './server/_core/email';
-import { sendPushNotification } from './server/_core/push';
-import { sendSMS } from './server/_core/sms';
+import { notifyOwner } from './_core/notification';
+import { getEmailService } from './emailService';
 
 interface TestNotificationRequest {
   channels: ('email' | 'push' | 'sms' | 'webhook')[];
@@ -33,31 +31,20 @@ export async function testEmailNotification(
   message: string
 ): Promise<TestResult> {
   try {
-    const result = await sendEmail({
+    const sent = await getEmailService().sendEmail({
       to: recipient,
       subject: `[TEST] ${subject}`,
-      html: `
-        <h2>Notification Test</h2>
-        <p>${message}</p>
-        <hr/>
-        <p style="color: #999; font-size: 12px;">
-          This is a test notification sent at ${new Date().toISOString()}
-        </p>
-      `,
+      html: `<h2>Notification Test</h2><p>${message}</p>`,
     });
-
-    return {
-      channel: 'email',
-      status: 'success',
-      message: `Email sent to ${recipient}`,
-      timestamp: new Date(),
-      deliveryId: result.messageId,
-    };
+    if (!sent) {
+      return { channel: 'email', status: 'failed', message: 'Email service is not configured or delivery failed', timestamp: new Date() };
+    }
+    return { channel: 'email', status: 'success', message: 'Test email sent', timestamp: new Date() };
   } catch (error) {
     return {
       channel: 'email',
       status: 'failed',
-      message: `Email delivery failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      message: 'Email delivery failed',
       timestamp: new Date(),
     };
   }
@@ -72,28 +59,14 @@ export async function testPushNotification(
   message: string
 ): Promise<TestResult> {
   try {
-    const result = await sendPushNotification({
-      userId,
-      title: `[TEST] ${subject}`,
-      body: message,
-      data: {
-        type: 'test',
-        timestamp: new Date().toISOString(),
-      },
-    });
-
-    return {
-      channel: 'push',
-      status: 'success',
-      message: `Push notification sent to user ${userId}`,
-      timestamp: new Date(),
-      deliveryId: result.notificationId,
-    };
+    void userId; void subject; void message;
+    // No push provider is configured; report honestly instead of fake success.
+    return { channel: 'push', status: 'failed', message: 'Push notifications are not configured', timestamp: new Date() };
   } catch (error) {
     return {
       channel: 'push',
       status: 'failed',
-      message: `Push notification failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      message: 'Push notification failed',
       timestamp: new Date(),
     };
   }
@@ -107,23 +80,14 @@ export async function testSMSNotification(
   message: string
 ): Promise<TestResult> {
   try {
-    const result = await sendSMS({
-      to: phoneNumber,
-      body: `[TEST] ${message}`,
-    });
-
-    return {
-      channel: 'sms',
-      status: 'success',
-      message: `SMS sent to ${phoneNumber}`,
-      timestamp: new Date(),
-      deliveryId: result.messageId,
-    };
+    void phoneNumber; void message;
+    // No SMS provider is configured; report honestly instead of fake success.
+    return { channel: 'sms', status: 'failed', message: 'SMS notifications are not configured', timestamp: new Date() };
   } catch (error) {
     return {
       channel: 'sms',
       status: 'failed',
-      message: `SMS delivery failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      message: 'SMS delivery failed',
       timestamp: new Date(),
     };
   }
@@ -157,7 +121,7 @@ export async function testWebhookNotification(
     return {
       channel: 'webhook',
       status: 'success',
-      message: `Webhook delivered to ${webhookUrl}`,
+      message: 'Webhook delivered',
       timestamp: new Date(),
       deliveryId: response.headers.get('x-delivery-id') || undefined,
     };
@@ -165,7 +129,7 @@ export async function testWebhookNotification(
     return {
       channel: 'webhook',
       status: 'failed',
-      message: `Webhook delivery failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      message: 'Webhook delivery failed',
       timestamp: new Date(),
     };
   }
@@ -186,15 +150,15 @@ export async function testOwnerNotification(
 
     return {
       channel: 'owner-notification',
-      status: result ? 'success' : 'pending',
-      message: result ? 'Owner notification sent' : 'Owner notification queued',
+      status: result ? 'success' : 'failed',
+      message: result ? 'Owner notification sent' : 'Owner notification was not accepted',
       timestamp: new Date(),
     };
   } catch (error) {
     return {
       channel: 'owner-notification',
       status: 'failed',
-      message: `Owner notification failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      message: 'Owner notification failed',
       timestamp: new Date(),
     };
   }

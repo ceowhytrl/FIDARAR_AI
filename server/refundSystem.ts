@@ -88,14 +88,14 @@ export async function processRefund(
     //   }).toString(),
     // });
 
-    // Simulate successful refund
+    // Online refunds are not wired to the gateway yet — never fake success.
     return {
-      success: true,
+      success: false,
       refundId,
-      message: "রিফান্ড সফলভাবে প্রক্রিয়া করা হয়েছে",
+      message: "Online refund is not available yet. Please contact support.",
       originalTransactionId: request.transactionId,
       refundAmount: request.amount || "0",
-      status: "pending",
+      status: "failed",
     };
   } catch (error) {
     console.error("[Refund] Error processing refund:", error);
@@ -120,12 +120,10 @@ export async function getRefundStatus(refundId: string): Promise<{
   try {
     console.log("[Refund] Checking refund status:", refundId);
 
-    // In production, this would query SSLCommerz API
-    // For now, return pending status
     return {
       refundId,
-      status: "pending",
-      message: "রিফান্ড প্রক্রিয়াধীন",
+      status: "failed",
+      message: "Online refund status is not available yet.",
     };
   } catch (error) {
     console.error("[Refund] Error getting refund status:", error);

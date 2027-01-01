@@ -274,7 +274,7 @@ export function CostTrackingDashboard() {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="date" />
                   <YAxis />
-                  <Tooltip formatter={(value) => `$${value.toFixed(2)}`} />
+                  <Tooltip formatter={(value) => `$${Number(value).toFixed(2)}`} />
                   <Legend />
                   <Line type="monotone" dataKey="chatgpt" stroke={COLORS.chatgpt} name="ChatGPT" />
                   <Line type="monotone" dataKey="gemini" stroke={COLORS.gemini} name="Gemini" />
@@ -304,7 +304,7 @@ export function CostTrackingDashboard() {
                         <Cell key={`cell-${index}`} fill={COLORS[entry.name.toLowerCase() as keyof typeof COLORS]} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(value) => `$${value.toFixed(2)}`} />
+                    <Tooltip formatter={(value) => `$${Number(value).toFixed(2)}`} />
                   </PieChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -367,7 +367,7 @@ export function CostTrackingDashboard() {
                   <XAxis dataKey="date" />
                   <YAxis />
                   <Tooltip
-                    formatter={(value) => `$${value.toFixed(2)}`}
+                    formatter={(value) => `$${Number(value).toFixed(2)}`}
                     labelFormatter={(label) => `Date: ${label}`}
                   />
                   <Legend />

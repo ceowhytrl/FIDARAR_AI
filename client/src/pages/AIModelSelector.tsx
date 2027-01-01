@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -204,25 +204,6 @@ const AI_MODELS: AIModel[] = [
     latency: 1500,
     successRate: 96,
     features: ["Web Search", "Source Citations", "Real-time Data"],
-  },
-  {
-    id: "manus-ai",
-    name: "Manus AI",
-    provider: "Manus",
-    logo: "🌟",
-    emoji: "🌟",
-    description: "Optimized for your platform with custom capabilities",
-    capabilities: ["Custom Training", "Fast Response", "Cost-Effective", "Integrated"],
-    speed: "fast",
-    accuracy: 92,
-    costPerRequest: 0.02,
-    isAvailable: true,
-    isPremium: true,
-    isFree: false,
-    tier: "premium",
-    latency: 800,
-    successRate: 94,
-    features: ["Custom Models", "Integrated", "Fast Response"],
   },
 ];
 

@@ -116,7 +116,7 @@ export async function sendPaymentSuccessEmail(data: PaymentSuccessEmailData) {
           <p style="margin-top: 30px; color: #666;">If you have any questions, please don't hesitate to contact our support team.</p>
         </div>
         <div class="footer">
-          <p>© 2026 Bayojid AI Pro. All rights reserved.</p>
+          <p>© 2026 FIDARAR AI. All rights reserved.</p>
         </div>
       </div>
     </body>
@@ -125,7 +125,7 @@ export async function sendPaymentSuccessEmail(data: PaymentSuccessEmailData) {
 
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || "noreply@bayojidai.com",
+      from: process.env.SMTP_FROM || "",
       to: data.userEmail,
       subject: `Payment Confirmation - ${data.transactionId}`,
       html: htmlContent,
@@ -178,7 +178,7 @@ export async function sendPaymentFailedEmail(data: PaymentFailedEmailData) {
           <p style="margin-top: 30px; color: #666;">If the problem persists, please contact our support team.</p>
         </div>
         <div class="footer">
-          <p>© 2026 Bayojid AI Pro. All rights reserved.</p>
+          <p>© 2026 FIDARAR AI. All rights reserved.</p>
         </div>
       </div>
     </body>
@@ -187,7 +187,7 @@ export async function sendPaymentFailedEmail(data: PaymentFailedEmailData) {
 
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || "noreply@bayojidai.com",
+      from: process.env.SMTP_FROM || "",
       to: data.userEmail,
       subject: "Payment Failed - Please Retry",
       html: htmlContent,
@@ -254,7 +254,7 @@ export async function sendRefundEmail(data: RefundEmailData) {
           <p style="margin-top: 30px; color: #666;">If you have any questions, please contact our support team.</p>
         </div>
         <div class="footer">
-          <p>© 2026 Bayojid AI Pro. All rights reserved.</p>
+          <p>© 2026 FIDARAR AI. All rights reserved.</p>
         </div>
       </div>
     </body>
@@ -263,7 +263,7 @@ export async function sendRefundEmail(data: RefundEmailData) {
 
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || "noreply@bayojidai.com",
+      from: process.env.SMTP_FROM || "",
       to: data.userEmail,
       subject: `Refund Confirmation - ${data.transactionId}`,
       html: htmlContent,
@@ -330,7 +330,7 @@ export async function sendSubscriptionEmail(data: SubscriptionEmailData) {
           <p style="margin-top: 30px; color: #666;">You can manage your subscription at any time from your account settings.</p>
         </div>
         <div class="footer">
-          <p>© 2026 Bayojid AI Pro. All rights reserved.</p>
+          <p>© 2026 FIDARAR AI. All rights reserved.</p>
         </div>
       </div>
     </body>
@@ -339,7 +339,7 @@ export async function sendSubscriptionEmail(data: SubscriptionEmailData) {
 
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || "noreply@bayojidai.com",
+      from: process.env.SMTP_FROM || "",
       to: data.userEmail,
       subject: `Welcome to ${data.planName}!`,
       html: htmlContent,

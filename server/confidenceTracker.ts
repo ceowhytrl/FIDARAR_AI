@@ -82,8 +82,9 @@ Respond with a confidence score (0-100) and brief explanation.
   });
 
   const content = response.choices[0]?.message?.content;
-  const match = content?.match(/\d+/);
-  return match ? parseInt(match[0]) : 50;
+  const text = typeof content === "string" ? content : "";
+  const match = text.match(/\d+/);
+  return match ? Math.min(100, Math.max(0, parseInt(match[0], 10))) : 50;
 }
 
 /**
@@ -128,8 +129,9 @@ Respond with score (0-100) and reasoning.
   });
 
   const content = response.choices[0]?.message?.content;
-  const match = content?.match(/\d+/);
-  return match ? parseInt(match[0]) : 50;
+  const text = typeof content === "string" ? content : "";
+  const match = text.match(/\d+/);
+  return match ? Math.min(100, Math.max(0, parseInt(match[0], 10))) : 50;
 }
 
 /**

@@ -81,7 +81,7 @@ export function ShareModal({
   const handleEmailShare = () => {
     if (!generatedUrl) return;
 
-    const subject = encodeURIComponent(`Bayojid AI Pro: ${conversationTitle}`);
+    const subject = encodeURIComponent(`FIDARAR AI: ${conversationTitle}`);
     const body = encodeURIComponent(
       `আমি এই কথোপকথন আপনার সাথে শেয়ার করতে চাই:\n\n${generatedUrl}`
     );
@@ -94,7 +94,7 @@ export function ShareModal({
   const handleSocialShare = (platform: 'twitter' | 'facebook') => {
     if (!generatedUrl) return;
 
-    const text = encodeURIComponent(`আমি এই AI কথোপকথন Bayojid AI Pro এ শেয়ার করছি: ${conversationTitle}`);
+    const text = encodeURIComponent(`আমি এই AI কথোপকথন FIDARAR AI এ শেয়ার করছি: ${conversationTitle}`);
     const url = encodeURIComponent(generatedUrl);
 
     let shareUrl = '';

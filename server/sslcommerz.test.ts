@@ -1,9 +1,8 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   generateTransactionId,
   createPaymentRequest,
   verifyPaymentResponse,
-  getTransactionDetails,
   getUserTransactions,
   getSubscriptionPlans,
   getUserSubscription,
@@ -32,9 +31,8 @@ describe("SSLCommerz Payment Integration", () => {
     });
   });
 
-  describe("createPaymentRequest", () => {
+  describe.skipIf(!process.env.DATABASE_URL)("createPaymentRequest (requires database)", () => {
     it("should create a payment request with valid data", async () => {
-      try {
         const result = await createPaymentRequest(
           1,
           1,
@@ -47,14 +45,9 @@ describe("SSLCommerz Payment Integration", () => {
         expect(result.transactionId).toMatch(/^TXN-/);
         expect(result.paymentData).toBeDefined();
         expect(result.paymentUrl).toBeDefined();
-      } catch (error) {
-        // Expected if database is not available
-        expect(error).toBeDefined();
-      }
     });
 
     it("should include required payment fields", async () => {
-      try {
         const result = await createPaymentRequest(
           1,
           1,
@@ -72,13 +65,10 @@ describe("SSLCommerz Payment Integration", () => {
           expect(result.paymentData).toHaveProperty("cus_name");
           expect(result.paymentData).toHaveProperty("cus_email");
         }
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
     });
   });
 
-  describe("verifyPaymentResponse", () => {
+  describe.skipIf(!process.env.DATABASE_URL)("verifyPaymentResponse (requires database)", () => {
     it("should verify a valid payment response", async () => {
       const mockResponse = {
         tran_id: "TXN-123456-abc123",
@@ -88,13 +78,8 @@ describe("SSLCommerz Payment Integration", () => {
         card_number: "****1234",
       };
 
-      try {
         const result = await verifyPaymentResponse(mockResponse);
         expect(result).toBeDefined();
-      } catch (error) {
-        // Expected if database is not available
-        expect(error).toBeDefined();
-      }
     });
 
     it("should handle failed payment response", async () => {
@@ -104,68 +89,42 @@ describe("SSLCommerz Payment Integration", () => {
         val_id: "val_123456",
       };
 
-      try {
         const result = await verifyPaymentResponse(mockResponse);
         expect(result).toBeDefined();
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
     });
   });
 
-  describe("getSubscriptionPlans", () => {
+  describe.skipIf(!process.env.DATABASE_URL)("getSubscriptionPlans (requires database)", () => {
     it("should return subscription plans", async () => {
-      try {
         const plans = await getSubscriptionPlans();
         expect(Array.isArray(plans)).toBe(true);
-      } catch (error) {
-        // Expected if database is not available
-        expect(error).toBeDefined();
-      }
     });
   });
 
-  describe("getUserSubscription", () => {
+  describe.skipIf(!process.env.DATABASE_URL)("getUserSubscription (requires database)", () => {
     it("should return user subscription", async () => {
-      try {
         const subscription = await getUserSubscription(1);
         expect(subscription).toBeDefined();
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
     });
 
     it("should return free plan for new users", async () => {
-      try {
         const subscription = await getUserSubscription(999999);
         expect(subscription).toBeDefined();
         expect(subscription.plan || subscription.status).toBeDefined();
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
     });
   });
 
-  describe("getUserTransactions", () => {
+  describe.skipIf(!process.env.DATABASE_URL)("getUserTransactions (requires database)", () => {
     it("should return user transactions", async () => {
-      try {
         const transactions = await getUserTransactions(1);
         expect(Array.isArray(transactions)).toBe(true);
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
     });
   });
 
-  describe("cancelUserSubscription", () => {
+  describe.skipIf(!process.env.DATABASE_URL)("cancelUserSubscription (requires database)", () => {
     it("should cancel user subscription", async () => {
-      try {
         const result = await cancelUserSubscription(1);
         expect(result.success).toBe(true);
-      } catch (error) {
-        // Expected if database is not available or subscription doesn't exist
-        expect(error).toBeDefined();
-      }
     });
   });
 });

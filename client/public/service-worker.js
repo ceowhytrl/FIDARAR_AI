@@ -1,10 +1,8 @@
-const CACHE_NAME = "ai-chat-v1";
+const CACHE_NAME = "fidarar-ai-v1";
 const urlsToCache = [
   "/",
   "/index.html",
   "/manifest.json",
-  "/icon-192.png",
-  "/icon-512.png",
 ];
 
 // Install event

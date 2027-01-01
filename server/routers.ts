@@ -6,6 +6,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import {
   getUserConversations,
+  getConversationById,
   createConversation,
   getConversationMessages,
   addMessage,
@@ -51,7 +52,9 @@ import { stripePaymentRouter } from "./stripePayment";
 import { conversationMemoryRouter } from "./conversationMemory";
 import { sslcommerzPaymentRouter } from "./sslcommerzPaymentRouter";
 import { refundRouter } from "./refundRouter";
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm";
+import { TRPCError } from "@trpc/server";
+import { isPaymentConfigured } from "./_core/env";
 import { aiModelsRouter } from "./aiModelsRouter";
 import { stripeRouter } from "./stripeRouter";
 import { notificationDeliveryRouter } from "./notificationDeliveryRouter";
@@ -64,13 +67,25 @@ import { passwordResetRouter } from "./passwordResetRouter";
 import { oauthRouter } from "./oauthRouter";
 import { twoFARouter } from "./twoFARouter";
 import { paymentRouter } from "./paymentRouter";
+import { creditRouter } from "./creditRouter";
+import { aiAnalyticsRouter } from "./aiAnalyticsRouter";
+import { analyticsRouter } from "./analyticsRouter";
+import { modelEnforcementRouter } from "./modelEnforcementRouter";
 
 const personalityPrompts: Record<string, string> = {
-  friendly: "You are a friendly and warm AI assistant. Be conversational and approachable.",
-  professional: "You are a professional and formal AI assistant. Be concise and business-like.",
-  teacher: "You are an educational AI assistant. Explain concepts clearly and provide examples.",
-  creative: "You are a creative and imaginative AI assistant. Think outside the box and be innovative.",
+  friendly: "You are FIDARAR AI, a friendly and warm AI assistant by WHYTRL. Be conversational and approachable.",
+  professional: "You are FIDARAR AI, a professional and formal AI assistant by WHYTRL. Be concise and business-like.",
+  teacher: "You are FIDARAR AI, an educational AI assistant by WHYTRL. Explain concepts clearly and provide examples.",
+  creative: "You are FIDARAR AI, a creative and imaginative AI assistant by WHYTRL. Think outside the box and be innovative.",
 };
+
+async function requireOwnedConversation(conversationId: number, userId: number) {
+  const conversation = await getConversationById(conversationId);
+  if (!conversation || conversation.userId !== userId) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found" });
+  }
+  return conversation;
+}
 
 export const appRouter = router({
   system: systemRouter,
@@ -80,6 +95,10 @@ export const appRouter = router({
   oauth: oauthRouter,
   twoFA: twoFARouter,
   payment: paymentRouter,
+  credit: creditRouter,
+  aiAnalytics: aiAnalyticsRouter,
+  analytics: analyticsRouter,
+  modelEnforcement: modelEnforcementRouter,
 
   chat: router({
     createConversation: protectedProcedure
@@ -94,8 +113,57 @@ export const appRouter = router({
 
     getMessages: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         return await getConversationMessages(input.conversationId);
+      }),
+
+    /**
+     * Public chat used by the homepage. With an AI key it answers live;
+     * without one it returns a clearly-labelled demo reply. No account
+     * or database needed, so the homepage always works.
+     */
+    demoMessage: publicProcedure
+      .input(
+        z.object({
+          message: z.string().min(1).max(4000),
+          history: z
+            .array(
+              z.object({
+                role: z.enum(["user", "assistant"]),
+                content: z.string().max(4000),
+              })
+            )
+            .max(20)
+            .optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        if (!isAiConfigured()) {
+          return {
+            assistantMessage: demoReply(input.message),
+            mode: "demo" as const,
+          };
+        }
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are FIDARAR AI, an AI assistant by WHYTRL. Respond in the same language as the user (Bengali or English).",
+            },
+            ...(input.history ?? []),
+            { role: "user", content: input.message },
+          ],
+        });
+        const content = response.choices[0]?.message?.content;
+        return {
+          assistantMessage:
+            typeof content === "string"
+              ? content
+              : "Sorry, there was an issue processing your request.",
+          mode: "live" as const,
+        };
       }),
 
     sendMessage: protectedProcedure
@@ -106,8 +174,19 @@ export const appRouter = router({
           personality: z.string().optional(),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         await addMessage(input.conversationId, "user", input.message);
+
+        if (!isAiConfigured()) {
+          const assistantMessage = demoReply(input.message);
+          await addMessage(input.conversationId, "assistant", assistantMessage);
+          return {
+            userMessage: input.message,
+            assistantMessage,
+            mode: "demo" as const,
+          };
+        }
 
         const messages = await getConversationMessages(input.conversationId);
 
@@ -149,6 +228,7 @@ export const appRouter = router({
         return {
           userMessage: input.message,
           assistantMessage,
+          mode: "live" as const,
         };
       }),
 
@@ -159,7 +239,8 @@ export const appRouter = router({
           title: z.string(),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         return await updateConversationTitle(
           input.conversationId,
           input.title
@@ -168,7 +249,8 @@ export const appRouter = router({
 
     deleteConversation: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         return await deleteConversationDB(input.conversationId);
       }),
 
@@ -183,7 +265,8 @@ export const appRouter = router({
 
     generateTitle: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         const messages = await getConversationMessages(input.conversationId);
         const firstMessage = messages.find((m) => m.role === "user");
 
@@ -199,7 +282,8 @@ export const appRouter = router({
 
     exportAsText: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         const messages = await getConversationMessages(input.conversationId);
         const textContent = messages
           .map((msg) =>
@@ -211,16 +295,21 @@ export const appRouter = router({
 
     exportAsJSON: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
         const messages = await getConversationMessages(input.conversationId);
         return JSON.stringify(messages, null, 2);
       }),
 
     createShareLink: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
-      .mutation(async ({ input }) => {
-        await createShareLink(input.conversationId);
-        return { success: true };
+      .mutation(async ({ ctx, input }) => {
+        await requireOwnedConversation(input.conversationId, ctx.user.id);
+        const { shareId } = await createShareLink(
+          input.conversationId,
+          ctx.user.id
+        );
+        return { success: true, shareId };
       }),
 
     getSharedConversation: publicProcedure
@@ -258,11 +347,17 @@ export const appRouter = router({
     upgradeSubscription: protectedProcedure
       .input(z.object({ plan: z.enum(["free", "pro", "premium"]) }))
       .mutation(async ({ ctx, input }) => {
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 30);
-
-        await createOrUpdateSubscription(ctx.user.id, input.plan, expiresAt);
-        return { success: true, plan: input.plan };
+        // Paid plans activate only through a verified payment — never here.
+        if (input.plan !== "free") {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: isPaymentConfigured()
+              ? "Please complete payment to activate this plan."
+              : "Payments are not configured yet, so paid plans cannot be activated.",
+          });
+        }
+        await createOrUpdateSubscription(ctx.user.id, "free", null);
+        return { success: true, plan: "free" as const };
       }),
 
     canSendMessage: protectedProcedure.query(async ({ ctx }) => {
@@ -290,14 +385,14 @@ export const appRouter = router({
           name: "প্রো / Pro",
           price: "৯৯ টাকা/মাস",
           messages: "500 বার্তা/মাস",
-          features: ["সীমাহীন চ্যাট", "সমস্ত AI ব্যক্তিত্ব", "কথোপকথন শেয়ারিং"],
+          features: ["500 বার্তা/মাস", "সমস্ত AI ব্যক্তিত্ব", "কথোপকথন শেয়ারিং"],
         },
         {
           id: "premium",
           name: "প্রিমিয়াম / Premium",
           price: "২৯৯ টাকা/মাস",
           messages: "10,000 বার্তা/মাস",
-          features: ["সীমাহীন সবকিছু", "কাস্টম AI প্রম্পট", "অগ্রাধিকার সহায়তা"],
+          features: ["10,000 বার্তা/মাস", "কাস্টম AI প্রম্পট", "অগ্রাধিকার সহায়তা"],
         },
       ];
     }),
@@ -346,7 +441,7 @@ export const appRouter = router({
         return { success: true };
       }),
 
-    getMessages: publicProcedure
+    getMessages: protectedProcedure
       .input(z.object({ groupChatId: z.number() }))
       .query(async ({ input }) => {
         const { getGroupChatMessages } = await import("./db");
@@ -395,7 +490,7 @@ export const appRouter = router({
         return { success: true };
       }),
 
-    getMessageFiles: publicProcedure
+    getMessageFiles: protectedProcedure
       .input(z.object({ messageId: z.number() }))
       .query(async ({ input }) => {
         const { getMessageFiles } = await import("./db");

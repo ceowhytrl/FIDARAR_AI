@@ -3,13 +3,13 @@
  * Exposes AI-powered optimization recommendations via tRPC
  */
 
-import { router, protectedProcedure } from './trpc';
+import { router, adminProcedure } from './_core/trpc';
 import { getAIRecommendationService } from './aiRecommendations';
 import { z } from 'zod';
 
 export const aiRecommendationsRouter = router({
   // Generate recommendations (admin only)
-  generateRecommendations: protectedProcedure
+  generateRecommendations: adminProcedure
     .input(
       z.object({
         totalUsers: z.number(),
@@ -20,11 +20,7 @@ export const aiRecommendationsRouter = router({
         userSegments: z.array(z.object({ name: z.string(), size: z.number(), engagement: z.number() })),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .mutation(async ({ input }) => {
       const service = getAIRecommendationService();
       const recommendations = await service.generateRecommendations({
         totalUsers: input.totalUsers,
@@ -40,37 +36,25 @@ export const aiRecommendationsRouter = router({
     }),
 
   // Get all recommendations (admin only)
-  getAllRecommendations: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
-
+  getAllRecommendations: adminProcedure.query(async () => {
     const service = getAIRecommendationService();
     return service.getAllRecommendations();
   }),
 
   // Get pending recommendations (admin only)
-  getPendingRecommendations: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
-
+  getPendingRecommendations: adminProcedure.query(async () => {
     const service = getAIRecommendationService();
     return service.getPendingRecommendations();
   }),
 
   // Get high-priority recommendations (admin only)
-  getHighPriorityRecommendations: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
-
+  getHighPriorityRecommendations: adminProcedure.query(async () => {
     const service = getAIRecommendationService();
     return service.getHighPriorityRecommendations();
   }),
 
   // Get report scheduling suggestions (admin only)
-  getReportSchedulingSuggestions: protectedProcedure
+  getReportSchedulingSuggestions: adminProcedure
     .input(
       z.object({
         totalUsers: z.number(),
@@ -81,11 +65,7 @@ export const aiRecommendationsRouter = router({
         userSegments: z.array(z.object({ name: z.string(), size: z.number(), engagement: z.number() })),
       })
     )
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .query(async ({ input }) => {
       const service = getAIRecommendationService();
       const suggestions = await service.getReportSchedulingSuggestions({
         totalUsers: input.totalUsers,
@@ -101,7 +81,7 @@ export const aiRecommendationsRouter = router({
     }),
 
   // Get segment optimization suggestions (admin only)
-  getSegmentOptimizationSuggestions: protectedProcedure
+  getSegmentOptimizationSuggestions: adminProcedure
     .input(
       z.object({
         totalUsers: z.number(),
@@ -112,11 +92,7 @@ export const aiRecommendationsRouter = router({
         userSegments: z.array(z.object({ name: z.string(), size: z.number(), engagement: z.number() })),
       })
     )
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .query(async ({ input }) => {
       const service = getAIRecommendationService();
       const suggestions = await service.getSegmentOptimizationSuggestions({
         totalUsers: input.totalUsers,
@@ -132,7 +108,7 @@ export const aiRecommendationsRouter = router({
     }),
 
   // Get engagement optimization suggestions (admin only)
-  getEngagementOptimizationSuggestions: protectedProcedure
+  getEngagementOptimizationSuggestions: adminProcedure
     .input(
       z.object({
         totalUsers: z.number(),
@@ -143,11 +119,7 @@ export const aiRecommendationsRouter = router({
         userSegments: z.array(z.object({ name: z.string(), size: z.number(), engagement: z.number() })),
       })
     )
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .query(async ({ input }) => {
       const service = getAIRecommendationService();
       const suggestions = await service.getEngagementOptimizationSuggestions({
         totalUsers: input.totalUsers,
@@ -163,7 +135,7 @@ export const aiRecommendationsRouter = router({
     }),
 
   // Get quota optimization suggestions (admin only)
-  getQuotaOptimizationSuggestions: protectedProcedure
+  getQuotaOptimizationSuggestions: adminProcedure
     .input(
       z.object({
         totalUsers: z.number(),
@@ -174,11 +146,7 @@ export const aiRecommendationsRouter = router({
         userSegments: z.array(z.object({ name: z.string(), size: z.number(), engagement: z.number() })),
       })
     )
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .query(async ({ input }) => {
       const service = getAIRecommendationService();
       const suggestions = await service.getQuotaOptimizationSuggestions({
         totalUsers: input.totalUsers,
@@ -194,24 +162,16 @@ export const aiRecommendationsRouter = router({
     }),
 
   // Mark recommendation as implemented (admin only)
-  markAsImplemented: protectedProcedure
+  markAsImplemented: adminProcedure
     .input(z.object({ recommendationId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .mutation(async ({ input }) => {
       const service = getAIRecommendationService();
       service.markAsImplemented(input.recommendationId);
       return { success: true };
     }),
 
   // Get analysis history (admin only)
-  getAnalysisHistory: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
-
+  getAnalysisHistory: adminProcedure.query(async () => {
     const service = getAIRecommendationService();
     return service.getAnalysisHistory();
   }),

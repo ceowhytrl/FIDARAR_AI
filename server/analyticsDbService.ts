@@ -3,9 +3,15 @@
  * Migrates user analytics from in-memory storage to Drizzle ORM
  */
 
-import { db } from "./db";
+import { getDb } from "./db";
 import { userAnalytics } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not configured");
+  return db;
+}
 
 export interface AnalyticsData {
   userId: number;
@@ -23,6 +29,7 @@ export interface AnalyticsData {
  */
 export async function saveUserAnalytics(data: AnalyticsData) {
   try {
+    const db = await requireDb();
     const existing = await db
       .select()
       .from(userAnalytics)
@@ -61,7 +68,7 @@ export async function saveUserAnalytics(data: AnalyticsData) {
     return { success: true, userId: data.userId };
   } catch (error) {
     console.error("Error saving user analytics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -70,6 +77,7 @@ export async function saveUserAnalytics(data: AnalyticsData) {
  */
 export async function getUserAnalytics(userId: number) {
   try {
+    const db = await requireDb();
     const result = await db
       .select()
       .from(userAnalytics)
@@ -79,7 +87,7 @@ export async function getUserAnalytics(userId: number) {
     return result[0] || null;
   } catch (error) {
     console.error("Error fetching user analytics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -88,6 +96,7 @@ export async function getUserAnalytics(userId: number) {
  */
 export async function getAllAnalytics(limit: number = 100, offset: number = 0) {
   try {
+    const db = await requireDb();
     const results = await db
       .select()
       .from(userAnalytics)
@@ -97,7 +106,7 @@ export async function getAllAnalytics(limit: number = 100, offset: number = 0) {
     return results;
   } catch (error) {
     console.error("Error fetching all analytics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -106,6 +115,7 @@ export async function getAllAnalytics(limit: number = 100, offset: number = 0) {
  */
 export async function getChurnRiskUsers() {
   try {
+    const db = await requireDb();
     const results = await db
       .select()
       .from(userAnalytics)
@@ -114,7 +124,7 @@ export async function getChurnRiskUsers() {
     return results;
   } catch (error) {
     console.error("Error fetching churn risk users:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -123,6 +133,7 @@ export async function getChurnRiskUsers() {
  */
 export async function updateEngagementScore(userId: number, score: number) {
   try {
+    const db = await requireDb();
     await db
       .update(userAnalytics)
       .set({
@@ -134,7 +145,7 @@ export async function updateEngagementScore(userId: number, score: number) {
     return { success: true, userId, score };
   } catch (error) {
     console.error("Error updating engagement score:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -151,7 +162,7 @@ export async function bulkSaveAnalytics(analyticsArray: AnalyticsData[]) {
     return { success: true, count: results.length };
   } catch (error) {
     console.error("Error bulk saving analytics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -160,13 +171,16 @@ export async function bulkSaveAnalytics(analyticsArray: AnalyticsData[]) {
  */
 export async function getAnalyticsStatistics() {
   try {
+    const db = await requireDb();
     const allAnalytics = await db.select().from(userAnalytics);
 
     const stats = {
       totalUsers: allAnalytics.length,
       averageEngagementScore:
-        allAnalytics.reduce((sum, a) => sum + parseFloat(a.engagementScore || "0"), 0) /
-        allAnalytics.length,
+        allAnalytics.length === 0
+          ? 0
+          : allAnalytics.reduce((sum, a) => sum + parseFloat(a.engagementScore || "0"), 0) /
+            allAnalytics.length,
       churnRiskCount: allAnalytics.filter((a) => a.churnRisk).length,
       powerUsers: allAnalytics.filter((a) => a.userPattern === "power_user").length,
       casualUsers: allAnalytics.filter((a) => a.userPattern === "casual_user").length,
@@ -177,7 +191,7 @@ export async function getAnalyticsStatistics() {
     return stats;
   } catch (error) {
     console.error("Error calculating analytics statistics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -186,10 +200,11 @@ export async function getAnalyticsStatistics() {
  */
 export async function deleteUserAnalytics(userId: number) {
   try {
+    const db = await requireDb();
     await db.delete(userAnalytics).where(eq(userAnalytics.userId, userId));
     return { success: true, userId };
   } catch (error) {
     console.error("Error deleting user analytics:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }

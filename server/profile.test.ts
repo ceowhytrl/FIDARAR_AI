@@ -9,7 +9,7 @@ import {
   deleteUserProfile,
 } from "./db";
 
-describe("User Profile Functions", () => {
+describe.skipIf(!process.env.DATABASE_URL)("User Profile Functions", () => {
   let testUserId: number;
   let db: Awaited<ReturnType<typeof getDb>>;
 
@@ -28,7 +28,7 @@ describe("User Profile Functions", () => {
       role: "user",
     });
 
-    testUserId = (result as any).insertId;
+    testUserId = Number(result[0].insertId);
   });
 
   afterAll(async () => {

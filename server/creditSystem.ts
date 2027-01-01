@@ -1,6 +1,12 @@
-import { getDb } from "./db";
-import { users, userCredits } from "@/drizzle/schema";
-import { eq } from "drizzle-orm";
+/**
+ * NOTE: there is no credit-balance table (userCredits) in drizzle/schema.ts,
+ * and no existing column can hold a daily balance without corrupting the
+ * monthly usage counters. Balance operations therefore fail honestly with
+ * a not-configured error instead of inventing a balance. Add a userCredits
+ * table to the schema to enable them.
+ */
+const CREDITS_NOT_CONFIGURED =
+  "Credit balance storage is not configured";
 
 /**
  * Credit System Configuration
@@ -69,145 +75,50 @@ export const CREDIT_COSTS = {
   "report-generate": 20,
 };
 
-/**
- * Get user's current credit balance
- */
-export async function getUserCredits(userId: string) {
-  const db = getDb();
-
-  const creditRecord = await db
-    .select()
-    .from(userCredits)
-    .where(eq(userCredits.userId, userId))
-    .limit(1);
-
-  if (!creditRecord.length) {
-    // Initialize credits for new user
-    const user = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-
-    if (!user.length) {
-      throw new Error("User not found");
-    }
-
-    const userTier = (user[0].tier || "free") as keyof typeof CREDIT_CONFIG;
-    const dailyCredits = CREDIT_CONFIG[userTier]?.dailyCredits || 100;
-
-    await db.insert(userCredits).values({
-      userId,
-      balance: dailyCredits,
-      dailyLimit: dailyCredits,
-      lastResetDate: new Date(),
-      tier: userTier,
-    });
-
-    return {
-      userId,
-      balance: dailyCredits,
-      dailyLimit: dailyCredits,
-      tier: userTier,
-    };
-  }
-
-  const credit = creditRecord[0];
-
-  // Check if we need to reset daily credits
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const lastReset = new Date(credit.lastResetDate);
-  lastReset.setHours(0, 0, 0, 0);
-
-  if (lastReset < today) {
-    // Reset daily credits
-    const user = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    const userTier = (user[0]?.tier || "free") as keyof typeof CREDIT_CONFIG;
-    const dailyCredits = CREDIT_CONFIG[userTier]?.dailyCredits || 100;
-
-    await db
-      .update(userCredits)
-      .set({
-        balance: dailyCredits,
-        dailyLimit: dailyCredits,
-        lastResetDate: today,
-      })
-      .where(eq(userCredits.userId, userId));
-
-    return {
-      userId,
-      balance: dailyCredits,
-      dailyLimit: dailyCredits,
-      tier: userTier,
-    };
-  }
-
-  return {
-    userId: credit.userId,
-    balance: credit.balance,
-    dailyLimit: credit.dailyLimit,
-    tier: credit.tier,
-  };
+export interface UserCredits {
+  userId: number;
+  balance: number;
+  dailyLimit: number;
+  tier: string;
 }
 
 /**
- * Deduct credits from user's balance
+ * Get user's current credit balance.
+ * Throws until a credit-balance table exists in the schema (see top note).
  */
-export async function deductCredits(userId: string, amount: number, reason: string) {
-  const db = getDb();
-
-  const currentCredits = await getUserCredits(userId);
-
-  if (currentCredits.balance < amount) {
-    return {
-      success: false,
-      message: `Insufficient credits. Required: ${amount}, Available: ${currentCredits.balance}`,
-      balance: currentCredits.balance,
-    };
-  }
-
-  const newBalance = currentCredits.balance - amount;
-
-  await db
-    .update(userCredits)
-    .set({
-      balance: newBalance,
-    })
-    .where(eq(userCredits.userId, userId));
-
-  // Log credit transaction
-  console.log(`[CREDIT] User ${userId} deducted ${amount} credits for ${reason}. New balance: ${newBalance}`);
-
-  return {
-    success: true,
-    message: `Successfully deducted ${amount} credits`,
-    balance: newBalance,
-    reason,
-  };
+export async function getUserCredits(userId: number): Promise<UserCredits> {
+  void userId;
+  throw new Error(CREDITS_NOT_CONFIGURED);
 }
 
 /**
- * Add bonus credits to user
+ * Deduct credits from user's balance.
+ * Throws until a credit-balance table exists in the schema (see top note).
  */
-export async function addBonusCredits(userId: string, amount: number, reason: string) {
-  const db = getDb();
+export async function deductCredits(
+  userId: number,
+  amount: number,
+  reason: string
+): Promise<{ success: boolean; message: string; balance: number; reason?: string }> {
+  void userId;
+  void amount;
+  void reason;
+  throw new Error(CREDITS_NOT_CONFIGURED);
+}
 
-  const currentCredits = await getUserCredits(userId);
-  const newBalance = currentCredits.balance + amount;
-
-  await db
-    .update(userCredits)
-    .set({
-      balance: newBalance,
-    })
-    .where(eq(userCredits.userId, userId));
-
-  console.log(`[CREDIT] User ${userId} received ${amount} bonus credits for ${reason}. New balance: ${newBalance}`);
-
-  return {
-    success: true,
-    message: `Successfully added ${amount} bonus credits`,
-    balance: newBalance,
-    reason,
-  };
+/**
+ * Add bonus credits to user.
+ * Throws until a credit-balance table exists in the schema (see top note).
+ */
+export async function addBonusCredits(
+  userId: number,
+  amount: number,
+  reason: string
+): Promise<{ success: boolean; message: string; balance: number; reason?: string }> {
+  void userId;
+  void amount;
+  void reason;
+  throw new Error(CREDITS_NOT_CONFIGURED);
 }
 
 /**
@@ -238,29 +149,21 @@ export function calculateModelCost(modelTier: "free" | "pro" | "premium", durati
 }
 
 /**
- * Get all credit transactions for user (if tracking is enabled)
+ * Get all credit transactions for user.
+ * No credit-transaction table exists in the schema, so there is no recorded
+ * history to return; this returns an empty list rather than mock data.
  */
-export async function getCreditTransactionHistory(userId: string, limit: number = 50) {
-  // This would require a creditTransactions table
-  // For now, returning mock data
+export async function getCreditTransactionHistory(userId: number, limit: number = 50) {
+  void limit;
   return {
     userId,
-    transactions: [
-      {
-        id: "1",
-        amount: 10,
-        type: "deduct",
-        reason: "Video editing",
-        timestamp: new Date(),
-      },
-      {
-        id: "2",
-        amount: 100,
-        type: "add",
-        reason: "Daily reset",
-        timestamp: new Date(),
-      },
-    ],
-    total: limit,
+    transactions: [] as Array<{
+      id: string;
+      amount: number;
+      type: string;
+      reason: string;
+      timestamp: Date;
+    }>,
+    total: 0,
   };
 }

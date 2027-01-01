@@ -166,7 +166,7 @@ export default function CreditDashboard() {
                 <p className="text-sm text-purple-300">
                   Your credits reset every day at <span className="font-semibold text-white">12:00 AM UTC</span>
                 </p>
-                <p className="text-xs text-purple-400 mt-2">Next reset in ~{Math.floor(Math.random() * 24)} hours</p>
+                <p className="text-xs text-purple-400 mt-2">Daily credits reset on the server schedule</p>
               </CardContent>
             </Card>
 

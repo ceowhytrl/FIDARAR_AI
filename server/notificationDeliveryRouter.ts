@@ -6,11 +6,7 @@ import { z } from "zod";
 import { protectedProcedure, router } from "./_core/trpc";
 import * as webhookDelivery from "./webhookNotificationDelivery";
 
-// Create service object with all functions
-const notificationService = {
-  getDeliveryHistory: webhookDelivery.getDeliveryHistory,
-  ...webhookDelivery
-};
+const notificationService = webhookDelivery;
 
 export const notificationDeliveryRouter = router({
   // Create notification
@@ -21,7 +17,7 @@ export const notificationDeliveryRouter = router({
         recipient: z.string(),
         subject: z.string(),
         message: z.string(),
-        metadata: z.record(z.unknown()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -38,8 +34,10 @@ export const notificationDeliveryRouter = router({
   // Get delivery status
   getDeliveryStatus: protectedProcedure
     .input(z.object({ notificationId: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const status = notificationService.getDeliveryStatus(input.notificationId);
+      // Only the owning user may see a delivery record.
+      if (!status || status.userId !== ctx.user.id) return null;
       return status;
     }),
 
@@ -58,9 +56,10 @@ export const notificationDeliveryRouter = router({
   // Retry failed delivery
   retryDelivery: protectedProcedure
     .input(z.object({ notificationId: z.string() }))
-    .mutation(async ({ input }) => {
-      const result = notificationService.retryFailedDelivery(input.notificationId);
-      return result;
+    .mutation(async ({ ctx, input }) => {
+      const record = notificationService.getDeliveryStatus(input.notificationId);
+      if (!record || record.userId !== ctx.user.id) return false;
+      return notificationService.retryFailedDelivery(input.notificationId);
     }),
 
   // Get delivery history
@@ -86,7 +85,7 @@ export const notificationDeliveryRouter = router({
             recipient: z.string(),
             subject: z.string(),
             message: z.string(),
-            metadata: z.record(z.unknown()).optional(),
+            metadata: z.record(z.string(), z.unknown()).optional(),
           })
         ),
       })

@@ -1,4 +1,4 @@
-import { ENV } from "./env";
+import { ENV, isAiConfigured } from "./env";
 
 export type Role = "system" | "user" | "assistant" | "tool" | "function";
 
@@ -209,16 +209,67 @@ const normalizeToolChoice = (
   return toolChoice;
 };
 
-const resolveApiUrl = () =>
-  ENV.forgeApiUrl && ENV.forgeApiUrl.trim().length > 0
-    ? `${ENV.forgeApiUrl.replace(/\/$/, "")}/v1/chat/completions`
-    : "https://forge.manus.im/v1/chat/completions";
+type AiProvider = { url: string; apiKey: string; model: string; name: string };
 
-const assertApiKey = () => {
-  if (!ENV.forgeApiKey) {
-    throw new Error("OPENAI_API_KEY is not configured");
+/**
+ * Pick a live AI provider from env keys, in order:
+ * OpenAI -> Google Gemini (OpenAI-compatible endpoint) -> legacy Forge proxy.
+ * Returns null when no key is configured (demo mode).
+ */
+const resolveProvider = (): AiProvider | null => {
+  if (ENV.openAiApiKey) {
+    return {
+      url: "https://api.openai.com/v1/chat/completions",
+      apiKey: ENV.openAiApiKey,
+      model: ENV.aiModel || "gpt-4o-mini",
+      name: "OpenAI",
+    };
   }
+  if (ENV.geminiApiKey) {
+    return {
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      apiKey: ENV.geminiApiKey,
+      model: ENV.aiModel || "gemini-2.5-flash",
+      name: "Google Gemini",
+    };
+  }
+  if (ENV.forgeApiKey) {
+    const base = (ENV.forgeApiUrl || "https://forge.manus.im").replace(/\/$/, "");
+    return {
+      url: `${base}/v1/chat/completions`,
+      apiKey: ENV.forgeApiKey,
+      model: ENV.aiModel || "gemini-2.5-flash",
+      name: "Forge",
+    };
+  }
+  return null;
 };
+
+export { isAiConfigured };
+
+/**
+ * Clearly-labelled local demo reply, used only when no AI key is set.
+ * It never pretends to be a real AI answer.
+ */
+export function demoReply(userText: string): string {
+  const isBangla = /[\u0980-\u09FF]/.test(userText);
+  if (isBangla) {
+    return [
+      "**Demo mode** — এখনো কোনো AI key বসানো হয়নি, তাই এটা আসল AI উত্তর নয়।",
+      "",
+      `তুমি লিখেছ: "${userText.slice(0, 200)}"`,
+      "",
+      "আসল FIDARAR AI চালু করতে server-এ `OPENAI_API_KEY` অথবা `GOOGLE_GEMINI_API_KEY` বসালেই হবে — code বদলাতে হবে না।",
+    ].join("\n");
+  }
+  return [
+    "**Demo mode** — no AI key is configured yet, so this is not a real AI answer.",
+    "",
+    `You wrote: "${userText.slice(0, 200)}"`,
+    "",
+    "To turn on live FIDARAR AI, set `OPENAI_API_KEY` or `GOOGLE_GEMINI_API_KEY` on the server — no code change needed.",
+  ].join("\n");
+}
 
 const normalizeResponseFormat = ({
   responseFormat,
@@ -266,7 +317,10 @@ const normalizeResponseFormat = ({
 };
 
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
-  assertApiKey();
+  const provider = resolveProvider();
+  if (!provider) {
+    throw new Error("AI is not configured yet");
+  }
 
   const {
     messages,
@@ -280,7 +334,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   } = params;
 
   const payload: Record<string, unknown> = {
-    model: "gemini-2.5-flash",
+    model: provider.model,
     messages: messages.map(normalizeMessage),
   };
 
@@ -296,10 +350,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.tool_choice = normalizedToolChoice;
   }
 
-  payload.max_tokens = 32768
-  payload.thinking = {
-    "budget_tokens": 128
-  }
+  payload.max_tokens = params.maxTokens ?? params.max_tokens ?? 4096;
 
   const normalizedResponseFormat = normalizeResponseFormat({
     responseFormat,
@@ -312,20 +363,22 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.response_format = normalizedResponseFormat;
   }
 
-  const response = await fetch(resolveApiUrl(), {
+  const response = await fetch(provider.url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${ENV.forgeApiKey}`,
+      authorization: `Bearer ${provider.apiKey}`,
     },
     body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(
-      `LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`
+    // Log the provider detail server-side only; never show it to users.
+    const errorText = await response.text().catch(() => "");
+    console.error(
+      `[AI] ${provider.name} request failed: ${response.status} ${errorText.slice(0, 500)}`
     );
+    throw new Error("The AI service could not answer right now. Please try again.");
   }
 
   return (await response.json()) as InvokeResult;

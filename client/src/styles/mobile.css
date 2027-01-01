@@ -2,16 +2,11 @@
 
 /* Touch-friendly spacing for mobile devices */
 @media (max-width: 768px) {
-  /* Increase tap target size to at least 44x44px */
-  button,
-  a,
-  input[type="button"],
-  input[type="submit"],
-  input[type="checkbox"],
-  input[type="radio"] {
+  /* Comfortable tap height without forcing width/padding that breaks
+     icon buttons, checkboxes, and inputs with leading icons. */
+  button:not([data-slot="checkbox"]),
+  a {
     min-height: 44px;
-    min-width: 44px;
-    padding: 12px 16px;
   }
 
   /* Optimize form inputs for mobile */
@@ -22,8 +17,6 @@
   textarea,
   select {
     font-size: 16px; /* Prevents zoom on iOS */
-    padding: 12px;
-    border-radius: 8px;
     min-height: 44px;
   }
 

@@ -23,7 +23,9 @@ const ModelConfigSchema = z.object({
 
 type ModelConfig = z.infer<typeof ModelConfigSchema>;
 
-// Mock database for model configurations
+// In-memory model configurations. isActive reflects configuration here,
+// not a live provider health check.
+const DEFAULT_MODEL_ID = "gpt-4";
 const modelConfigs: Map<string, ModelConfig> = new Map([
   [
     "gpt-4",
@@ -33,7 +35,7 @@ const modelConfigs: Map<string, ModelConfig> = new Map([
       provider: "OpenAI",
       isActive: true,
       priority: 1,
-      fallbackModels: ["gpt-3.5-turbo", "claude-3-opus"],
+      fallbackModels: ["claude-mythos", "gemini"],
       rateLimits: {
         requestsPerMinute: 100,
         tokensPerDay: 1000000,
@@ -48,7 +50,7 @@ const modelConfigs: Map<string, ModelConfig> = new Map([
       provider: "xAI",
       isActive: true,
       priority: 2,
-      fallbackModels: ["gpt-4", "claude-3-opus"],
+      fallbackModels: ["gpt-4", "claude-mythos"],
       rateLimits: {
         requestsPerMinute: 80,
         tokensPerDay: 800000,
@@ -78,7 +80,7 @@ const modelConfigs: Map<string, ModelConfig> = new Map([
       provider: "Perplexity AI",
       isActive: true,
       priority: 4,
-      fallbackModels: ["gpt-4", "claude-3-opus"],
+      fallbackModels: ["gpt-4", "claude-mythos"],
       rateLimits: {
         requestsPerMinute: 120,
         tokensPerDay: 1200000,
@@ -100,30 +102,16 @@ const modelConfigs: Map<string, ModelConfig> = new Map([
       },
     },
   ],
-  [
-    "manus-ai",
-    {
-      modelId: "manus-ai",
-      name: "Manus AI",
-      provider: "Manus",
-      isActive: true,
-      priority: 0,
-      fallbackModels: ["gpt-4", "claude-3-opus"],
-      rateLimits: {
-        requestsPerMinute: 200,
-        tokensPerDay: 2000000,
-      },
-    },
-  ],
 ]);
 
 // User model preferences
-const userModelPreferences: Map<string, string> = new Map();
+const userModelPreferences: Map<number, string> = new Map();
 
 export const modelSelectionRouter = router({
   // Get all available models
   getAllModels: publicProcedure.query(async () => {
-    return Array.from(modelConfigs.values());
+    // Never expose apiKey fields to clients.
+    return Array.from(modelConfigs.values()).map(({ apiKey: _apiKey, ...rest }) => rest);
   }),
 
   // Get model configuration
@@ -132,19 +120,21 @@ export const modelSelectionRouter = router({
     .query(async ({ input }) => {
       const config = modelConfigs.get(input.modelId);
       if (!config) {
-        throw new Error(`Model ${input.modelId} not found`);
+        throw new Error("Model not found");
       }
-      return config;
+      const { apiKey: _apiKey, ...safeConfig } = config;
+      return safeConfig;
     }),
 
   // Get user's selected model
   getUserSelectedModel: protectedProcedure.query(async ({ ctx }) => {
-    const selectedModelId = userModelPreferences.get(ctx.user.id) || "manus-ai";
+    const stored = userModelPreferences.get(ctx.user.id);
+    const selectedModelId = stored && modelConfigs.has(stored) ? stored : DEFAULT_MODEL_ID;
     const config = modelConfigs.get(selectedModelId);
     return {
       userId: ctx.user.id,
       selectedModelId,
-      config,
+      config: config ? (({ apiKey: _apiKey, ...rest }) => rest)(config) : config,
     };
   }),
 
@@ -152,9 +142,12 @@ export const modelSelectionRouter = router({
   setUserSelectedModel: protectedProcedure
     .input(z.object({ modelId: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") {
+        throw new Error("Only admins can update model configuration");
+      }
       const config = modelConfigs.get(input.modelId);
       if (!config) {
-        throw new Error(`Model ${input.modelId} not found`);
+        throw new Error("Model not found");
       }
 
       userModelPreferences.set(ctx.user.id, input.modelId);
@@ -173,19 +166,22 @@ export const modelSelectionRouter = router({
     .query(async ({ input }) => {
       const config = modelConfigs.get(input.modelId);
       if (!config) {
-        throw new Error(`Model ${input.modelId} not found`);
+        throw new Error("Model not found");
       }
 
+      // No live provider metrics are collected, so report nulls instead
+      // of invented uptime/latency numbers.
       return {
         modelId: input.modelId,
         name: config.name,
         provider: config.provider,
         isActive: config.isActive,
-        uptime: 99.9,
-        responseTime: Math.random() * 2000 + 500, // ms
-        successRate: 95 + Math.random() * 5,
-        requestsProcessed: Math.floor(Math.random() * 100000),
+        uptime: null,
+        responseTime: null,
+        successRate: null,
+        requestsProcessed: null,
         lastChecked: new Date(),
+        note: "Live model metrics are not configured",
       };
     }),
 
@@ -195,7 +191,7 @@ export const modelSelectionRouter = router({
     .query(async ({ input }) => {
       const config = modelConfigs.get(input.modelId);
       if (!config) {
-        throw new Error(`Model ${input.modelId} not found`);
+        throw new Error("Model not found");
       }
 
       return {
@@ -220,22 +216,24 @@ export const modelSelectionRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      let selectedModelId = input.userPreferredModel || userModelPreferences.get(ctx.user.id) || "manus-ai";
+      let selectedModelId = input.userPreferredModel || userModelPreferences.get(ctx.user.id) || DEFAULT_MODEL_ID;
+      let reason = input.userPreferredModel || userModelPreferences.has(ctx.user.id)
+        ? "User preference"
+        : "Default model";
 
       // Check if selected model is available
       const selectedConfig = modelConfigs.get(selectedModelId);
       if (!selectedConfig || !selectedConfig.isActive) {
-        // Use fallback model
-        const fallbackId = selectedConfig?.fallbackModels[0] || "manus-ai";
-        selectedModelId = fallbackId;
+        selectedModelId = selectedConfig?.fallbackModels[0] || DEFAULT_MODEL_ID;
+        reason = "Selected model unavailable; using fallback";
       }
 
       const config = modelConfigs.get(selectedModelId);
 
       return {
         selectedModelId,
-        config,
-        reason: "User preference",
+        config: config ? (({ apiKey: _apiKey, ...rest }) => rest)(config) : config,
+        reason,
         timestamp: new Date(),
       };
     }),
@@ -258,9 +256,12 @@ export const modelSelectionRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") {
+        throw new Error("Only admins can update model configuration");
+      }
       const config = modelConfigs.get(input.modelId);
       if (!config) {
-        throw new Error(`Model ${input.modelId} not found`);
+        throw new Error("Model not found");
       }
 
       const updatedConfig = {
@@ -286,29 +287,23 @@ export const modelSelectionRouter = router({
     .input(z.object({ modelId: z.string(), days: z.number().optional() }))
     .query(async ({ input }) => {
       const days = input.days || 7;
-      const stats = [];
-
-      for (let i = days - 1; i >= 0; i--) {
-        const date = new Date();
-        date.setDate(date.getDate() - i);
-
-        stats.push({
-          date: date.toISOString().split("T")[0],
-          requests: Math.floor(Math.random() * 10000),
-          tokens: Math.floor(Math.random() * 100000),
-          avgLatency: Math.random() * 2000 + 500,
-          successRate: 95 + Math.random() * 5,
-          errors: Math.floor(Math.random() * 100),
-        });
-      }
-
+      // No per-model usage metrics are recorded yet; return an empty
+      // series instead of random numbers.
       return {
         modelId: input.modelId,
         period: `${days} days`,
-        stats,
-        totalRequests: stats.reduce((sum, s) => sum + s.requests, 0),
-        totalTokens: stats.reduce((sum, s) => sum + s.tokens, 0),
-        avgSuccessRate: (stats.reduce((sum, s) => sum + s.successRate, 0) / stats.length).toFixed(2),
+        stats: [] as Array<{
+          date: string;
+          requests: number;
+          tokens: number;
+          avgLatency: number;
+          successRate: number;
+          errors: number;
+        }>,
+        totalRequests: 0,
+        totalTokens: 0,
+        avgSuccessRate: "0.00",
+        note: "Model usage metrics are not configured",
       };
     }),
 
@@ -345,13 +340,13 @@ export const modelSelectionRouter = router({
     .query(async ({ input }) => {
       const recommendations: Record<string, string[]> = {
         writing: ["claude-mythos", "gpt-4", "perplexity"],
-        coding: ["gpt-4", "claude-mythos", "manus-ai"],
+        coding: ["gpt-4", "claude-mythos", "grok"],
         analysis: ["gpt-4", "claude-mythos", "perplexity"],
         creative: ["gpt-4", "claude-mythos", "grok"],
         research: ["perplexity", "gpt-4", "claude-mythos"],
       };
 
-      const recommendedIds = recommendations[input.useCase] || ["manus-ai"];
+      const recommendedIds = recommendations[input.useCase] || [DEFAULT_MODEL_ID];
       const recommendedModels = recommendedIds
         .map((id) => modelConfigs.get(id))
         .filter((config) => config !== undefined) as ModelConfig[];

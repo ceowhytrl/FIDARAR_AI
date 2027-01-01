@@ -140,12 +140,8 @@ export default function AdminModelDashboard() {
                     </div>
                     <div className="text-right space-y-2">
                       <div>
-                        <p className="text-xs text-purple-300">Cost</p>
-                        <p className="text-sm font-semibold text-white">${model.costPerMillion}/M</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-purple-300">Max Tokens</p>
-                        <p className="text-sm font-semibold text-white">{model.maxTokens.toLocaleString()}</p>
+                        <p className="text-xs text-purple-300">Capabilities</p>
+                        <p className="text-sm font-semibold text-white">{model.capabilities.length}</p>
                       </div>
                     </div>
                   </div>

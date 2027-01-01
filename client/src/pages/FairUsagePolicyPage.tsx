@@ -132,7 +132,7 @@ export default function FairUsagePolicyPage() {
             <Card className="bg-slate-800 border-blue-500/20">
               <CardHeader>
                 <CardTitle className="text-white">Pro Tier</CardTitle>
-                <CardDescription className="text-blue-300">$9.99/month</CardDescription>
+                <CardDescription className="text-blue-300">Price shown on the payment page</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="bg-slate-700/50 rounded p-3">
@@ -165,7 +165,7 @@ export default function FairUsagePolicyPage() {
             <Card className="bg-slate-800 border-purple-500/20">
               <CardHeader>
                 <CardTitle className="text-white">Premium Tier</CardTitle>
-                <CardDescription className="text-purple-300">$29.99/month</CardDescription>
+                <CardDescription className="text-purple-300">Price shown on the payment page</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="bg-slate-700/50 rounded p-3">
@@ -198,7 +198,7 @@ export default function FairUsagePolicyPage() {
             <Card className="bg-slate-800 border-yellow-500/20">
               <CardHeader>
                 <CardTitle className="text-white">Enterprise Tier</CardTitle>
-                <CardDescription className="text-yellow-300">$99.99/month</CardDescription>
+                <CardDescription className="text-yellow-300">Price shown on the payment page</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="bg-slate-700/50 rounded p-3">

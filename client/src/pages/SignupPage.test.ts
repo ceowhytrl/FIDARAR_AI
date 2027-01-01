@@ -11,7 +11,7 @@ describe("SignupPage Component", () => {
   it("renders signup form with all required fields", () => {
     render(<SignupPage />);
 
-    expect(screen.getByText("Join Bayojid AI")).toBeInTheDocument();
+    expect(screen.getByText("Join FIDARAR AI")).toBeInTheDocument();
     expect(screen.getByText("Create your account and start building with AI")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("John")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Doe")).toBeInTheDocument();

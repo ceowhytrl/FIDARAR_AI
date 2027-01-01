@@ -2,22 +2,16 @@ import React, { useEffect, useState, useRef } from 'react';
 import Confetti from 'react-confetti';
 import { useWindowSize } from '@/hooks/useWindowSize';
 import { Volume2, VolumeX } from 'lucide-react';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface WelcomeScreenProps {
   userName?: string;
   onComplete?: () => void;
 }
 
-const TUTORIAL_STEPS = [
-  {
-    id: 'welcome',
-    title: '🎉 স্বাগতম Bayojid AI Pro এ!',
-    description: 'আমরা আপনাকে একটি দ্রুত ট্যুর দেখাতে চাই যাতে আপনি সবকিছু বুঝতে পারেন। প্রস্তুত?',
-    tips: ['এই টিউটোরিয়াল যেকোনো সময় বন্ধ করতে পারেন', 'পরে আবার শুরু করতে Settings এ যান'],
-  },
-];
 
 export default function WelcomeScreen({ userName = 'User', onComplete }: WelcomeScreenProps) {
+  const { t } = useLanguage();
   const [isVisible, setIsVisible] = useState(true);
   const { width, height } = useWindowSize();
   const [showConfetti, setShowConfetti] = useState(true);
@@ -94,7 +88,7 @@ export default function WelcomeScreen({ userName = 'User', onComplete }: Welcome
         {/* Welcome Text */}
         <div className="space-y-4">
           <h1 className="text-5xl md:text-6xl font-bold text-white mb-2 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200">
-            Welcome to
+            {t('Welcome to FIDARAR AI,', 'FIDARAR AI-তে স্বাগতম,')}
           </h1>
           <h2 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-purple-300 via-blue-300 to-pink-300 bg-clip-text text-transparent animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300">
             {userName}! 👋
@@ -102,12 +96,12 @@ export default function WelcomeScreen({ userName = 'User', onComplete }: Welcome
 
           {/* Subtitle */}
           <p className="text-xl text-slate-300 mt-6 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-400">
-            আপনার যাত্রা শুরু হোক Bayojid AI Pro এর সাথে
+            {t('Your journey with FIDARAR AI by WHYTRL starts now', 'WHYTRL-এর FIDARAR AI-এর সঙ্গে আপনার যাত্রা শুরু হোক')}
           </p>
 
           {/* Tagline */}
           <p className="text-lg text-purple-300 font-semibold animate-in fade-in slide-in-from-bottom-4 duration-700 delay-500">
-            ✨ প্রস্তুত হন অসাধারণ কিছু তৈরি করতে
+            {t('Ask your first question to get started', 'শুরু করতে প্রথম প্রশ্নটি করুন')}
           </p>
         </div>
 
@@ -120,7 +114,7 @@ export default function WelcomeScreen({ userName = 'User', onComplete }: Welcome
 
         {/* Closing Message */}
         <p className="text-sm text-slate-400 mt-8 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-700">
-          এই স্ক্রিন স্বয়ংক্রিয়ভাবে বন্ধ হবে...
+          {t('This screen will close automatically...', 'এই স্ক্রিন নিজে নিজে বন্ধ হবে...')}
         </p>
       </div>
 
@@ -128,7 +122,7 @@ export default function WelcomeScreen({ userName = 'User', onComplete }: Welcome
       <button
         onClick={toggleMute}
         className="absolute top-6 left-6 z-20 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors backdrop-blur-sm border border-white/20"
-        title={isMuted ? 'Unmute' : 'Mute'}
+        title={isMuted ? t('Unmute', 'শব্দ চালু করুন') : t('Mute', 'শব্দ বন্ধ করুন')}
       >
         {isMuted ? (
           <VolumeX className="w-6 h-6 text-white" />

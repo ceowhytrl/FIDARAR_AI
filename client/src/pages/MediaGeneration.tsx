@@ -449,34 +449,20 @@ export function MediaGeneration() {
           </TabsContent>
         </Tabs>
 
-        {/* Upgrade CTA */}
+        {/* Upgrade CTA: prices only ever come from the server plans on /payment */}
         {subscriptionData?.tier === "free" && (
           <Card className="mt-8 bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200">
             <CardHeader>
-              <CardTitle>আরও বেশি সুবিধা পান / Get More Benefits</CardTitle>
-              <CardDescription>প্রো বা প্রিমিয়াম প্ল্যানে আপগ্রেড করুন</CardDescription>
+              <CardTitle>আরও বেশি সুবিধা / More benefits</CardTitle>
+              <CardDescription>
+                পেইড প্ল্যান চালু থাকলে সেগুলো ও সেগুলোর দাম পেমেন্ট পেজে দেখানো হবে। / If paid plans
+                are available, they and their prices are shown on the payment page.
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <h4 className="font-semibold mb-2">প্রো প্ল্যান / Pro Plan</h4>
-                  <ul className="text-sm space-y-1 mb-4">
-                    <li>✓ ১০ সেকেন্ড ভিডিও / 10s videos</li>
-                    <li>✓ 720p গুণমান / 720p quality</li>
-                    <li>✓ ১০টি ভিডিও/দিন / 10 videos/day</li>
-                  </ul>
-                  <Button className="w-full">$9.99/মাস</Button>
-                </div>
-                <div>
-                  <h4 className="font-semibold mb-2">প্রিমিয়াম প্ল্যান / Premium Plan</h4>
-                  <ul className="text-sm space-y-1 mb-4">
-                    <li>✓ ৬০ সেকেন্ড ভিডিও / 60s videos</li>
-                    <li>✓ 1080p গুণমান / 1080p quality</li>
-                    <li>✓ সীমাহীন ভিডিও / Unlimited videos</li>
-                  </ul>
-                  <Button className="w-full">$29.99/মাস</Button>
-                </div>
-              </div>
+              <Button className="w-full" asChild>
+                <a href="/payment">প্ল্যান দেখুন / View plans</a>
+              </Button>
             </CardContent>
           </Card>
         )}

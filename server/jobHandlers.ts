@@ -1,76 +1,84 @@
 /**
  * Background Job Handlers
- * Implements specific handlers for different job types
+ * Implements specific handlers for different job types.
+ *
+ * Honesty notes:
+ * - Only "activity" reports have a real data source here (the audit log).
+ *   Other report types fail with a not-configured error instead of
+ *   generating random numbers and emailing them to recipients.
+ * - Notification delivery really sends email (when SMTP is configured via
+ *   EmailService) and webhooks (HTTP POST). Push/SMS have no provider
+ *   configured, so they fail honestly instead of simulating success.
  */
 
 import { BackgroundJob, registerJobHandler } from './backgroundJobs';
 import * as reportService from './reportScheduling';
 import * as notificationService from './webhookNotificationDelivery';
+import type { NotificationDeliveryRecord } from './webhookNotificationDelivery';
 import * as analyticsService from './apiUsageAnalytics';
 import * as auditService from './userActivityAuditLog';
+import { getEmailService } from './emailService';
 
 /**
  * Report Generation Handler
  */
 export async function handleReportGeneration(job: BackgroundJob): Promise<void> {
-  const { reportId, userId } = job.data as { reportId: string; userId: number };
+  const { reportId } = job.data as { reportId: string; userId?: number };
 
-  console.log(`[JobHandler] Generating report: ${reportId} for user: ${userId}`);
+  console.log(`[JobHandler] Generating report: ${reportId}`);
+
+  const report = reportService.getScheduledReport(reportId);
+  if (!report) {
+    throw new Error('Scheduled report not found');
+  }
+  const userId = report.userId;
 
   try {
-    // Get report configuration
-    const report = reportService.getScheduledReport(reportId);
-    if (!report) {
-      throw new Error(`Report not found: ${reportId}`);
-    }
-
-    // Generate report data based on type
-    let reportData: Record<string, unknown> = {};
-
-    switch (report.reportType) {
+    let reportData: Record<string, unknown>;
+    switch (report.type) {
       case 'activity':
         reportData = generateActivityReport(userId);
         break;
-      case 'revenue':
-        reportData = generateRevenueReport(userId);
-        break;
-      case 'performance':
-        reportData = generatePerformanceReport(userId);
-        break;
-      case 'team':
-        reportData = generateTeamReport(userId);
-        break;
-      case 'custom':
-        reportData = generateCustomReport(userId, report.filters);
-        break;
+      default:
+        throw new Error(
+          `Report type "${report.type}" is not configured: no data source is wired up for it`
+        );
     }
 
-    // Store report in history
-    reportService.storeReportHistory(reportId, reportData);
+    const generated = reportService.generateReport({
+      userId,
+      scheduledReportId: report.id,
+      name: report.name,
+      type: report.type,
+      metrics: reportData,
+      deliveryChannels: report.recipients.length > 0 ? ['email'] : [],
+    });
 
-    // Send to recipients
+    // Queue a delivery record per recipient. This only queues; actual
+    // sending happens in handleNotificationDelivery, so log it as queued.
     for (const recipient of report.recipients) {
-      const notification = notificationService.createNotification(
-        userId,
-        ['email'],
+      const notification = notificationService.createNotification({
+        channels: ['email'],
         recipient,
-        `রিপোর্ট: ${report.name}`,
-        `আপনার ${report.name} রিপোর্ট প্রস্তুত। বিস্তারিত জন্য সংযুক্তি দেখুন।`,
-        { reportId, reportType: report.reportType }
-      );
-
-      console.log(`[JobHandler] Sent report to ${recipient}: ${notification.id}`);
+        subject: `রিপোর্ট: ${report.name}`,
+        message: `আপনার ${report.name} রিপোর্ট প্রস্তুত।`,
+        metadata: { userId, reportId, generatedReportId: generated.id },
+      });
+      console.log(`[JobHandler] Queued report email record: ${notification.id}`);
     }
 
-    // Log audit entry
     auditService.logAuditEntry(
       userId,
-      'report_generated',
+      'create',
       { type: 'report', id: reportId, name: report.name },
       {
         status: 'success',
         severity: 'info',
-        details: { reportType: report.reportType, recipientCount: report.recipients.length },
+        details: {
+          event: 'report_generated',
+          reportType: report.type,
+          recipientCount: report.recipients.length,
+        },
       }
     );
 
@@ -78,19 +86,19 @@ export async function handleReportGeneration(job: BackgroundJob): Promise<void> 
   } catch (error) {
     console.error(`[JobHandler] Report generation failed: ${reportId}`, error);
 
-    // Log failed audit entry
     auditService.logAuditEntry(
       userId,
-      'report_generation_failed',
+      'error',
       { type: 'report', id: reportId },
       {
         status: 'failure',
         severity: 'warning',
-        errorMessage: error instanceof Error ? error.message : String(error),
+        details: { event: 'report_generation_failed', reportType: report.type },
+        errorMessage: 'Report generation failed',
       }
     );
 
-    throw error;
+    throw new Error('Report generation failed');
   }
 }
 
@@ -98,79 +106,78 @@ export async function handleReportGeneration(job: BackgroundJob): Promise<void> 
  * Notification Delivery Handler
  */
 export async function handleNotificationDelivery(job: BackgroundJob): Promise<void> {
-  const { notificationId, userId } = job.data as { notificationId: string; userId: number };
+  const { notificationId, userId } = job.data as {
+    notificationId: string;
+    userId: number;
+  };
 
-  console.log(`[JobHandler] Delivering notification: ${notificationId} for user: ${userId}`);
+  console.log(`[JobHandler] Delivering notification: ${notificationId}`);
+
+  const notification = notificationService.getDeliveryStatus(notificationId);
+  if (!notification) {
+    throw new Error('Notification not found');
+  }
 
   try {
-    // Get notification details
-    const notification = notificationService.getDeliveryStatus(notificationId);
-    if (!notification) {
-      throw new Error(`Notification not found: ${notificationId}`);
+    notification.attempts++;
+    notification.lastAttemptAt = new Date();
+    notification.updatedAt = new Date();
+
+    let delivered: boolean;
+    switch (notification.channel) {
+      case 'email':
+        delivered = await deliverEmail(notification);
+        break;
+      case 'webhook':
+        delivered = await deliverWebhook(notification);
+        break;
+      case 'push':
+      case 'sms':
+        // No push/SMS provider is configured; fail honestly.
+        delivered = false;
+        notification.failureReason = `${notification.channel} notifications are not configured`;
+        break;
+      default:
+        delivered = false;
+        notification.failureReason = 'Unknown delivery channel';
     }
 
-    // Deliver through each channel
-    const results: Record<string, boolean> = {};
-
-    for (const channel of notification.channels) {
-      try {
-        switch (channel) {
-          case 'email':
-            results[channel] = await deliverEmail(notification);
-            break;
-          case 'push':
-            results[channel] = await deliverPush(notification);
-            break;
-          case 'sms':
-            results[channel] = await deliverSMS(notification);
-            break;
-          case 'webhook':
-            results[channel] = await deliverWebhook(notification);
-            break;
-        }
-      } catch (error) {
-        console.error(`[JobHandler] Failed to deliver via ${channel}:`, error);
-        results[channel] = false;
-      }
+    if (!delivered) {
+      notification.status = 'failed';
+      notification.updatedAt = new Date();
+      throw new Error('Notification delivery failed');
     }
 
-    // Check if all channels succeeded
-    const allSucceeded = Object.values(results).every((r) => r);
+    notification.status = 'sent';
+    notification.sentAt = new Date();
+    notification.updatedAt = new Date();
 
-    if (allSucceeded) {
-      notificationService.markAsDelivered(notificationId);
-      console.log(`[JobHandler] Notification delivered successfully: ${notificationId}`);
-    } else {
-      throw new Error(`Some channels failed to deliver: ${JSON.stringify(results)}`);
-    }
-
-    // Log audit entry
     auditService.logAuditEntry(
       userId,
-      'notification_delivered',
+      'create',
       { type: 'notification', id: notificationId },
       {
         status: 'success',
         severity: 'info',
-        details: { channels: notification.channels, results },
+        details: { event: 'notification_delivered', channel: notification.channel },
       }
     );
   } catch (error) {
     console.error(`[JobHandler] Notification delivery failed: ${notificationId}`, error);
 
-    // Log failed audit entry
     auditService.logAuditEntry(
       userId,
-      'notification_delivery_failed',
+      'error',
       { type: 'notification', id: notificationId },
       {
         status: 'failure',
         severity: 'warning',
-        errorMessage: error instanceof Error ? error.message : String(error),
+        details: { event: 'notification_delivery_failed', channel: notification.channel },
+        errorMessage: 'Notification delivery failed',
       }
     );
 
-    throw error;
+    throw new Error('Notification delivery failed');
   }
 }
 
@@ -186,8 +193,8 @@ export async function handleAPICleanup(job: BackgroundJob): Promise<void> {
     const cleaned = analyticsService.cleanupOldMetrics(daysOld);
     console.log(`[JobHandler] Cleaned up ${cleaned} old API metrics`);
   } catch (error) {
-    console.error(`[JobHandler] API cleanup failed:`, error);
-    throw error;
+    console.error('[JobHandler] API cleanup failed:', error);
+    throw new Error('API cleanup failed');
   }
 }
 
@@ -203,111 +210,71 @@ export async function handleAuditCleanup(job: BackgroundJob): Promise<void> {
     const cleaned = auditService.cleanupOldAuditLogs(daysOld);
     console.log(`[JobHandler] Cleaned up ${cleaned} old audit logs`);
   } catch (error) {
-    console.error(`[JobHandler] Audit cleanup failed:`, error);
-    throw error;
+    console.error('[JobHandler] Audit cleanup failed:', error);
+    throw new Error('Audit cleanup failed');
   }
 }
 
-// Helper functions for report generation
+// Helper functions
 
 function generateActivityReport(userId: number): Record<string, unknown> {
+  // Real data from the audit log; no invented metrics.
+  const summary = auditService.getUserActivitySummary(userId);
   return {
     userId,
     period: new Date().toISOString(),
-    totalConversations: Math.floor(Math.random() * 100),
-    totalMessages: Math.floor(Math.random() * 1000),
-    averageResponseTime: Math.floor(Math.random() * 5000),
-    topModels: ['ChatGPT', 'Gemini', 'Claude'],
-    activeHours: '09:00-17:00',
+    totalActions: summary.totalActions,
+    loginCount: summary.loginCount,
+    failedLoginAttempts: summary.failedLoginAttempts,
+    resourcesCreated: summary.resourcesCreated,
+    resourcesDeleted: summary.resourcesDeleted,
+    securityEvents: summary.securityEvents,
+    lastActivity: summary.lastActivity?.toISOString() ?? null,
   };
 }
 
-function generateRevenueReport(userId: number): Record<string, unknown> {
-  return {
-    userId,
-    period: new Date().toISOString(),
-    totalRevenue: (Math.random() * 10000).toFixed(2),
-    transactions: Math.floor(Math.random() * 50),
-    averageTransactionValue: (Math.random() * 500).toFixed(2),
-    topPaymentMethod: 'Stripe',
-    conversionRate: (Math.random() * 100).toFixed(2) + '%',
-  };
-}
-
-function generatePerformanceReport(userId: number): Record<string, unknown> {
-  return {
-    userId,
-    period: new Date().toISOString(),
-    apiUptime: (99 + Math.random()).toFixed(2) + '%',
-    averageLatency: Math.floor(Math.random() * 500) + 'ms',
-    errorRate: (Math.random() * 5).toFixed(2) + '%',
-    peakTraffic: Math.floor(Math.random() * 1000) + ' requests/min',
-    slowestEndpoint: '/api/chat/send',
-  };
-}
-
-function generateTeamReport(userId: number): Record<string, unknown> {
-  return {
-    userId,
-    period: new Date().toISOString(),
-    totalMembers: Math.floor(Math.random() * 50),
-    activeMembers: Math.floor(Math.random() * 30),
-    totalProjects: Math.floor(Math.random() * 100),
-    completedTasks: Math.floor(Math.random() * 500),
-    pendingTasks: Math.floor(Math.random() * 100),
-  };
-}
-
-function generateCustomReport(userId: number, filters?: Record<string, unknown>): Record<string, unknown> {
-  return {
-    userId,
-    period: new Date().toISOString(),
-    filters,
-    dataPoints: Math.floor(Math.random() * 1000),
-    summary: 'Custom report generated successfully',
-  };
-}
-
-// Helper functions for notification delivery
-
-async function deliverEmail(notification: any): Promise<boolean> {
-  console.log(`[Delivery] Sending email to ${notification.recipient}`);
-  // Simulate email delivery
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(Math.random() > 0.1); // 90% success rate
-    }, 1000);
+async function deliverEmail(
+  notification: NotificationDeliveryRecord
+): Promise<boolean> {
+  return getEmailService().sendEmail({
+    to: notification.recipient,
+    subject: notification.subject || 'Notification',
+    html: `<p>${notification.content}</p>`,
   });
 }
 
-async function deliverPush(notification: any): Promise<boolean> {
-  console.log(`[Delivery] Sending push notification`);
-  // Simulate push delivery
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(Math.random() > 0.05); // 95% success rate
-    }, 500);
-  });
-}
+async function deliverWebhook(
+  notification: NotificationDeliveryRecord
+): Promise<boolean> {
+  const url =
+    typeof notification.metadata?.webhookUrl === 'string'
+      ? notification.metadata.webhookUrl
+      : notification.recipient;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    notification.failureReason = 'Webhook URL is not configured';
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    notification.failureReason = 'Webhook URL is not configured';
+    return false;
+  }
 
-async function deliverSMS(notification: any): Promise<boolean> {
-  console.log(`[Delivery] Sending SMS to ${notification.recipient}`);
-  // Simulate SMS delivery
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(Math.random() > 0.15); // 85% success rate
-    }, 1500);
+  const response = await fetch(parsed.toString(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      notificationId: notification.notificationId,
+      userId: notification.userId,
+      channel: notification.channel,
+      content: notification.content,
+      timestamp: new Date().toISOString(),
+      metadata: notification.metadata,
+    }),
   });
-}
-
-async function deliverWebhook(notification: any): Promise<boolean> {
-  console.log(`[Delivery] Sending webhook`);
-  // Simulate webhook delivery
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(Math.random() > 0.2); // 80% success rate
-    }, 2000);
-  });
+  return response.ok;
 }
 
 // Register all handlers

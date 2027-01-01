@@ -5,6 +5,18 @@ import type { TrpcContext } from "./context";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  // Never leak raw SQL / provider / stack details to the browser.
+  // Internal errors get one honest, generic message.
+  errorFormatter({ shape, error }) {
+    if (error.code === "INTERNAL_SERVER_ERROR") {
+      return {
+        ...shape,
+        message:
+          "Something went wrong on our side. Please try again in a moment.",
+      };
+    }
+    return shape;
+  },
 });
 
 export const router = t.router;

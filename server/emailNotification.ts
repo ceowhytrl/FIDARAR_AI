@@ -23,7 +23,7 @@ interface PaymentNotificationData {
 }
 
 /**
- * Send email via Manus built-in email service
+ * Send email via the configured email service
  */
 export async function sendEmail(payload: EmailPayload): Promise<boolean> {
   try {

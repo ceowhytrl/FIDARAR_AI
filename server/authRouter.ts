@@ -2,110 +2,112 @@ import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
-import { users } from "../drizzle/schema";
+import { users, type User } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { sdk } from "./_core/sdk";
+import { isAuthConfigured } from "./_core/env";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 
 const SALT_ROUNDS = 10;
 
+function publicUser(user: User) {
+  const { passwordHash: _passwordHash, ...rest } = user;
+  return rest;
+}
+
+async function requireAuthDb() {
+  if (!isAuthConfigured()) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message:
+        "Accounts are not configured yet. You can still use the demo chat without signing in.",
+    });
+  }
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message:
+        "Accounts are not configured yet. You can still use the demo chat without signing in.",
+    });
+  }
+  return db;
+}
+
+async function setSessionCookie(
+  ctx: { req: Parameters<typeof getSessionCookieOptions>[0]; res: { cookie: (name: string, value: string, options: object) => void } },
+  user: User,
+  rememberMe: boolean
+) {
+  const maxAge = rememberMe
+    ? 30 * 24 * 60 * 60 * 1000
+    : 24 * 60 * 60 * 1000;
+  const token = await sdk.createSessionToken(user.openId, {
+    name: user.name ?? "",
+    expiresInMs: maxAge,
+  });
+  ctx.res.cookie(COOKIE_NAME, token, {
+    ...getSessionCookieOptions(ctx.req),
+    maxAge,
+  });
+}
+
 /**
- * Auth Router - Handles user authentication (login, signup, logout, password management)
+ * Auth Router — email/password accounts for FIDARAR AI.
+ * Passwords are bcrypt-hashed; sessions are signed JWT cookies.
+ * Without DATABASE_URL + JWT_SECRET, account endpoints return a clear
+ * "not configured" message instead of crashing or faking success.
  */
 export const authRouter = router({
-  /**
-   * Get current user info
-   */
-  me: publicProcedure.query((opts) => opts.ctx.user),
+  me: publicProcedure.query(opts =>
+    opts.ctx.user ? publicUser(opts.ctx.user) : null
+  ),
 
-  /**
-   * User logout
-   */
   logout: publicProcedure.mutation(({ ctx }) => {
     const cookieOptions = getSessionCookieOptions(ctx.req);
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
   }),
 
-  /**
-   * Email/Password Login
-   */
   login: publicProcedure
     .input(
       z.object({
         email: z.string().email("Invalid email address"),
-        password: z.string().min(6, "Password must be at least 6 characters"),
+        password: z.string().min(1, "Password is required"),
         rememberMe: z.boolean().optional().default(false),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        const db = await getDb();
-        if (!db) throw new Error("Database connection failed");
+      const db = await requireAuthDb();
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, input.email.toLowerCase()))
+        .limit(1);
+      const user = rows[0];
 
-        // Find user by email
-        const user = await db
-          .select()
-          .from(users)
-          .where(eq(users.email, input.email))
-          .limit(1);
-
-        if (!user || user.length === 0) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message: "Invalid email or password",
-          });
-        }
-
-        const foundUser = user[0];
-
-        // Verify password using bcrypt
-        // Note: In production, passwords should be stored as bcrypt hashes
-        // For now, we're comparing plain text (TODO: implement proper password storage)
-        const passwordMatch = input.password === "password"; // TODO: Store hashed passwords in DB
-
-        if (!passwordMatch) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message: "Invalid email or password",
-          });
-        }
-
-        // Update last signed in
-        await db
-          .update(users)
-          .set({ lastSignedIn: new Date() })
-          .where(eq(users.id, foundUser.id));
-
-        // Set session cookie
-        const cookieOptions = getSessionCookieOptions(ctx.req);
-        ctx.res.cookie(COOKIE_NAME, foundUser.openId, {
-          ...cookieOptions,
-          maxAge: input.rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000,
-        });
-
-        return {
-          success: true,
-          user: {
-            id: foundUser.id,
-            email: foundUser.email,
-            name: foundUser.name,
-            role: foundUser.role,
-          },
-        };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
+      const passwordMatch =
+        user?.passwordHash != null &&
+        (await bcrypt.compare(input.password, user.passwordHash));
+      if (!user || !passwordMatch) {
         throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Login failed",
+          code: "UNAUTHORIZED",
+          message: "Invalid email or password",
         });
       }
+
+      await db
+        .update(users)
+        .set({ lastSignedIn: new Date() })
+        .where(eq(users.id, user.id));
+      await setSessionCookie(ctx, user, input.rememberMe);
+
+      return { success: true, user: publicUser(user) };
     }),
 
-  /**
-   * Email/Password Signup
-   */
   signup: publicProcedure
     .input(
       z.object({
@@ -117,171 +119,97 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        // Validate passwords match
-        if (input.password !== input.confirmPassword) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Passwords do not match",
-          });
-        }
-
-        const db = await getDb();
-        if (!db) throw new Error("Database connection failed");
-
-        // Check if email already exists
-        const existingUser = await db
-          .select()
-          .from(users)
-          .where(eq(users.email, input.email))
-          .limit(1);
-
-        if (existingUser && existingUser.length > 0) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "Email already registered",
-          });
-        }
-
-        // Generate unique openId
-        const openId = `local_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-        // Create new user
-        const fullName = `${input.firstName} ${input.lastName}`;
-        const result = await db.insert(users).values({
-          openId,
-          name: fullName,
-          email: input.email,
-          loginMethod: "email",
-          role: "user",
-        });
-
-        // Get the created user
-        const newUser = await db
-          .select()
-          .from(users)
-          .where(eq(users.email, input.email))
-          .limit(1);
-
-        if (!newUser || newUser.length === 0) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "User creation failed",
-          });
-        }
-
-        const createdUser = newUser[0];
-
-        // Set session cookie
-        const cookieOptions = getSessionCookieOptions(ctx.req);
-        ctx.res.cookie(COOKIE_NAME, createdUser.openId, {
-          ...cookieOptions,
-          maxAge: 24 * 60 * 60 * 1000, // 24 hours
-        });
-
-        return {
-          success: true,
-          user: {
-            id: createdUser.id,
-            email: createdUser.email,
-            name: createdUser.name,
-            role: createdUser.role,
-          },
-        };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
+      if (input.password !== input.confirmPassword) {
         throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Signup failed",
+          code: "BAD_REQUEST",
+          message: "Passwords do not match",
         });
       }
+      const db = await requireAuthDb();
+      const email = input.email.toLowerCase();
+
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+      if (existing.length > 0) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Email already registered",
+        });
+      }
+
+      const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
+      await db.insert(users).values({
+        openId: `local_${randomUUID()}`,
+        name: `${input.firstName} ${input.lastName}`.trim(),
+        email,
+        passwordHash,
+        loginMethod: "email",
+        role: "user",
+      });
+
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+      const created = rows[0];
+      if (!created) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "User creation failed",
+        });
+      }
+
+      await setSessionCookie(ctx, created, false);
+      return { success: true, user: publicUser(created) };
     }),
 
-  /**
-   * Check if email is available
-   */
   checkEmailAvailability: publicProcedure
     .input(z.object({ email: z.string().email() }))
     .query(async ({ input }) => {
-      try {
-        const db = await getDb();
-        if (!db) throw new Error("Database connection failed");
-
-        const existingUser = await db
-          .select()
-          .from(users)
-          .where(eq(users.email, input.email))
-          .limit(1);
-
-        return {
-          available: !existingUser || existingUser.length === 0,
-        };
-      } catch (error) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Email check failed",
-        });
-      }
+      const db = await requireAuthDb();
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, input.email.toLowerCase()))
+        .limit(1);
+      return { available: existing.length === 0 };
     }),
 
-  /**
-   * Update user profile
-   */
   updateProfile: protectedProcedure
     .input(
       z.object({
         name: z.string().optional(),
         email: z.string().email().optional(),
-        phone: z.string().optional(),
-        location: z.string().optional(),
-        bio: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        const db = await getDb();
-        if (!db) throw new Error("Database connection failed");
+      const db = await requireAuthDb();
+      await db
+        .update(users)
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.email !== undefined
+            ? { email: input.email.toLowerCase() }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, ctx.user.id));
 
-        // Update user
-        await db
-          .update(users)
-          .set({
-            name: input.name,
-            email: input.email,
-            updatedAt: new Date(),
-          })
-          .where(eq(users.id, ctx.user.id));
-
-        // Get updated user
-        const updatedUser = await db
-          .select()
-          .from(users)
-          .where(eq(users.id, ctx.user.id))
-          .limit(1);
-
-        if (!updatedUser || updatedUser.length === 0) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "User not found",
-          });
-        }
-
-        return {
-          success: true,
-          user: updatedUser[0],
-        };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Profile update failed",
-        });
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, ctx.user.id))
+        .limit(1);
+      if (!rows[0]) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
       }
+      return { success: true, user: publicUser(rows[0]) };
     }),
 
-  /**
-   * Change password
-   */
   changePassword: protectedProcedure
     .input(
       z.object({
@@ -291,24 +219,34 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        if (input.newPassword !== input.confirmPassword) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Passwords do not match",
-          });
-        }
-
-        // TODO: Implement proper password verification and hashing
-        // For now, just return success
-        return { success: true };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
+      if (input.newPassword !== input.confirmPassword) {
         throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Password change failed",
+          code: "BAD_REQUEST",
+          message: "Passwords do not match",
         });
       }
+      const db = await requireAuthDb();
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, ctx.user.id))
+        .limit(1);
+      const user = rows[0];
+      const currentOk =
+        user?.passwordHash != null &&
+        (await bcrypt.compare(input.currentPassword, user.passwordHash));
+      if (!user || !currentOk) {
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: "Current password is incorrect",
+        });
+      }
+      const passwordHash = await bcrypt.hash(input.newPassword, SALT_ROUNDS);
+      await db
+        .update(users)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(eq(users.id, user.id));
+      return { success: true };
     }),
 });
 

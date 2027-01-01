@@ -1,7 +1,15 @@
 /**
  * Notification Center Service
- * Manages system-wide notifications across multiple channels
+ * Manages system-wide notifications across multiple channels.
+ * In-app notifications are stored here; email goes through EmailService
+ * when SMTP is configured; push/SMS have no provider configured and are
+ * logged as not configured instead of pretending to send.
  */
+
+import { getDb } from "./db";
+import { users } from "../drizzle/schema";
+import { eq } from "drizzle-orm";
+import { getEmailService } from "./emailService";
 
 export type NotificationType = 
   | 'team_invite'
@@ -283,7 +291,7 @@ export function setNotificationPreferences(
   userId: number,
   prefs: Partial<NotificationPreference>
 ): NotificationPreference {
-  const existing = preferences.get(userId) || {
+  const existing: NotificationPreference = preferences.get(userId) || {
     userId,
     channels: {
       inApp: true,
@@ -301,6 +309,7 @@ export function setNotificationPreferences(
       collaboration: true,
       achievement: true,
     },
+    frequency: 'instant',
   };
 
   const updated = { ...existing, ...prefs, userId };
@@ -332,6 +341,7 @@ export function getNotificationPreferences(userId: number): NotificationPreferen
         collaboration: true,
         achievement: true,
       },
+      frequency: 'instant',
     }
   );
 }
@@ -378,19 +388,41 @@ export async function processNotificationQueue(): Promise<number> {
     const notif = notificationQueue.shift();
     if (!notif) break;
 
-    const prefs = getNotificationPreferences(notif.userId);
-
-    // Send through enabled channels
     for (const channel of notif.channels) {
-      if (shouldSendNotification(notif.userId, notif.type, channel)) {
-        // TODO: Implement actual sending logic
-        // - Email: Use email service
-        // - Push: Use push notification service
-        // - SMS: Use SMS service
-        // - In-app: Already stored in database
-        
-        console.log(`[Notification] Sending ${channel} notification to user ${notif.userId}`);
+      if (!shouldSendNotification(notif.userId, notif.type, channel)) continue;
+
+      if (channel === 'in_app') {
+        // Already stored above; nothing further to deliver.
+        continue;
       }
+      if (channel === 'email') {
+        const db = await getDb();
+        const rows = db
+          ? await db.select().from(users).where(eq(users.id, notif.userId)).limit(1)
+          : [];
+        const email = rows[0]?.email;
+        if (!email) {
+          console.warn(
+            `[Notification] No email address for user ${notif.userId}; email not sent`
+          );
+          continue;
+        }
+        const sent = await getEmailService().sendEmail({
+          to: email,
+          subject: notif.title,
+          html: `<p>${notif.message}</p>`,
+        });
+        if (!sent) {
+          console.warn(
+            `[Notification] Email service not configured or delivery failed for user ${notif.userId}`
+          );
+        }
+        continue;
+      }
+      // push / sms: no provider configured.
+      console.warn(
+        `[Notification] ${channel} notifications are not configured; not sent to user ${notif.userId}`
+      );
     }
 
     processed++;

@@ -1,12 +1,85 @@
 import { getDb } from "./db";
-import { users, userCredits } from "@/drizzle/schema";
+import { premiumSubscriptions, userUsageStats } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
+
+/**
+ * NOTE: there is no credit-balance table (userCredits) in drizzle/schema.ts,
+ * and no existing column can hold a daily balance without corrupting the
+ * monthly usage counters. Balance operations therefore fail honestly with
+ * a not-configured error instead of inventing a balance. Tier lookup below
+ * uses the real premiumSubscriptions / userUsageStats tables.
+ */
+const CREDITS_NOT_CONFIGURED =
+  "Credit balance storage is not configured";
+
+export interface CreditTierConfig {
+  dailyCredits: number;
+  monthlyCredits: number;
+  price: number;
+  tier: string;
+  gpt5Limit: number;
+  fairUsagePolicy: boolean;
+  softLimit: boolean;
+  safeZoneMin?: number;
+  safeZoneMax?: number;
+  fairUsageThreshold?: number;
+}
+
+export type CreditTier = "free" | "pro" | "premium" | "enterprise";
+
+export interface UserCredits {
+  userId: number;
+  balance: number;
+  dailyLimit: number;
+  tier: string;
+}
+
+function tierConfigFor(tier: string): CreditTierConfig {
+  return CREDIT_CONFIG[tier as CreditTier] ?? CREDIT_CONFIG.free;
+}
+
+/**
+ * Resolve a user's credit tier from real tables: an active premium
+ * subscription plan wins, then the usage-stats tier, then free.
+ * userUsageStats uses starter/pro where credits use pro/premium, so
+ * starter maps to pro and stats-pro maps to premium.
+ */
+export async function getUserTier(userId: number): Promise<CreditTier> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not configured");
+
+  const subs = await db
+    .select()
+    .from(premiumSubscriptions)
+    .where(eq(premiumSubscriptions.userId, userId))
+    .limit(1);
+  const sub = subs[0];
+  if (sub && (!sub.expiresAt || sub.expiresAt > new Date())) {
+    return sub.plan;
+  }
+
+  const stats = await db
+    .select()
+    .from(userUsageStats)
+    .where(eq(userUsageStats.userId, userId))
+    .limit(1);
+  switch (stats[0]?.tier) {
+    case "enterprise":
+      return "enterprise";
+    case "pro":
+      return "premium";
+    case "starter":
+      return "pro";
+    default:
+      return "free";
+  }
+}
 
 /**
  * Credit System Configuration - Updated with Fair Usage Policy
  * Daily credit allocation per tier + Monthly safe zone
  */
-export const CREDIT_CONFIG = {
+export const CREDIT_CONFIG: Record<CreditTier, CreditTierConfig> = {
   free: {
     dailyCredits: 100,
     monthlyCredits: 2000,
@@ -103,15 +176,13 @@ export const CREDIT_COSTS = {
  * Deduct credits from user's balance with Fair Usage Policy
  */
 export async function deductCredits(
-  userId: string,
+  userId: number,
   amount: number,
   reason: string,
   modelType?: string
 ) {
-  const db = getDb();
-
   const currentCredits = await getUserCredits(userId);
-  const tierConfig = CREDIT_CONFIG[currentCredits.tier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = tierConfigFor(currentCredits.tier);
 
   // Check GPT-5 usage restrictions
   if (modelType === "gpt5" && tierConfig.gpt5Limit && tierConfig.gpt5Limit < 30) {
@@ -151,24 +222,10 @@ export async function deductCredits(
     };
   }
 
-  const newBalance = Math.max(0, currentCredits.balance - amount);
-
-  await db
-    .update(userCredits)
-    .set({
-      balance: newBalance,
-    })
-    .where(eq(userCredits.userId, userId));
-
-  console.log(`[CREDIT] User ${userId} deducted ${amount} credits for ${reason}. New balance: ${newBalance}`);
-
-  return {
-    success: true,
-    message: `Successfully deducted ${amount} credits`,
-    balance: newBalance,
-    reason,
-    modelType,
-  };
+  void reason;
+  void modelType;
+  // No balance table exists to persist the deduction (see top note).
+  throw new Error(CREDITS_NOT_CONFIGURED);
 }
 
 /**
@@ -179,7 +236,7 @@ export function calculateModelCost(
   userTier: string,
   duration: number = 1
 ): { cost: number; allowed: boolean; reason?: string } {
-  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = tierConfigFor(userTier);
 
   // Check GPT-5 restrictions
   if (modelName === "gpt5" || modelName === "GPT-5") {
@@ -216,7 +273,7 @@ export function isModelAllowedForTier(
   modelName: string,
   tier: string
 ): { allowed: boolean; reason?: string } {
-  const tierConfig = CREDIT_CONFIG[tier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = tierConfigFor(tier);
 
   // GPT-5 restrictions
   if (modelName === "gpt5" || modelName === "GPT-5") {
@@ -243,88 +300,16 @@ export function isModelAllowedForTier(
 /**
  * Get user's current credit balance
  */
-export async function getUserCredits(userId: string) {
-  const db = getDb();
-
-  const creditRecord = await db
-    .select()
-    .from(userCredits)
-    .where(eq(userCredits.userId, userId))
-    .limit(1);
-
-  if (!creditRecord.length) {
-    const user = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-
-    if (!user.length) {
-      throw new Error("User not found");
-    }
-
-    const userTier = (user[0].tier || "free") as keyof typeof CREDIT_CONFIG;
-    const tierConfig = CREDIT_CONFIG[userTier];
-    const dailyCredits = tierConfig.dailyCredits;
-
-    await db.insert(userCredits).values({
-      userId,
-      balance: dailyCredits,
-      dailyLimit: dailyCredits,
-      lastResetDate: new Date(),
-      tier: userTier,
-    });
-
-    return {
-      userId,
-      balance: dailyCredits,
-      dailyLimit: dailyCredits,
-      tier: userTier,
-    };
-  }
-
-  const credit = creditRecord[0];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const lastReset = new Date(credit.lastResetDate);
-  lastReset.setHours(0, 0, 0, 0);
-
-  if (lastReset < today) {
-    const user = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    const userTier = (user[0]?.tier || "free") as keyof typeof CREDIT_CONFIG;
-    const tierConfig = CREDIT_CONFIG[userTier];
-    const dailyCredits = tierConfig.dailyCredits;
-
-    await db
-      .update(userCredits)
-      .set({
-        balance: dailyCredits,
-        dailyLimit: dailyCredits,
-        lastResetDate: today,
-      })
-      .where(eq(userCredits.userId, userId));
-
-    return {
-      userId,
-      balance: dailyCredits,
-      dailyLimit: dailyCredits,
-      tier: userTier,
-    };
-  }
-
-  return {
-    userId: credit.userId,
-    balance: credit.balance,
-    dailyLimit: credit.dailyLimit,
-    tier: credit.tier,
-  };
+export async function getUserCredits(userId: number): Promise<UserCredits> {
+  void userId;
+  throw new Error(CREDITS_NOT_CONFIGURED);
 }
 
 /**
  * Get tier info with monthly credit calculation
  */
 export function getTierInfo(tier: string) {
-  const tierConfig = CREDIT_CONFIG[tier as keyof typeof CREDIT_CONFIG];
-  if (!tierConfig) {
-    return CREDIT_CONFIG.free;
-  }
+  const tierConfig = tierConfigFor(tier);
   return {
     ...tierConfig,
     monthlyCredits: tierConfig.monthlyCredits || tierConfig.dailyCredits * 20,
@@ -339,7 +324,7 @@ export function checkSafeZone(tier: string, currentBalance: number): {
   status: "healthy" | "warning" | "critical";
   message: string;
 } {
-  const tierConfig = CREDIT_CONFIG[tier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = tierConfigFor(tier);
 
   if (!tierConfig.safeZoneMin || !tierConfig.safeZoneMax) {
     return {

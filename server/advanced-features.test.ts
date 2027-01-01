@@ -12,7 +12,7 @@ describe("Advanced Features", () => {
       const twitterUrl = new URL("https://twitter.com/intent/tweet");
       twitterUrl.searchParams.set("text", message);
       expect(twitterUrl.toString()).toContain("twitter.com/intent/tweet");
-      expect(twitterUrl.toString()).toContain(encodeURIComponent(message));
+      expect(twitterUrl.searchParams.get("text")).toBe(message);
     });
 
     it("should create Facebook share URL", () => {
@@ -20,7 +20,7 @@ describe("Advanced Features", () => {
       const facebookUrl = new URL("https://www.facebook.com/sharer/sharer.php");
       facebookUrl.searchParams.set("u", shareUrl);
       expect(facebookUrl.toString()).toContain("facebook.com/sharer");
-      expect(facebookUrl.toString()).toContain(encodeURIComponent(shareUrl));
+      expect(facebookUrl.searchParams.get("u")).toBe(shareUrl);
     });
 
     it("should create LinkedIn share URL", () => {

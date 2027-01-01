@@ -1,70 +1,82 @@
-import React, { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { FileText, Plus, Edit2, Trash2, Download } from 'lucide-react';
-import { trpc } from '@/lib/trpc';
+import { useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { FileText, Plus, Trash2, Download, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
 
-interface ScheduledReport {
-  reportId: string;
-  name: string;
-  reportType: 'activity' | 'revenue' | 'performance' | 'team' | 'custom';
-  frequency: 'once' | 'daily' | 'weekly' | 'monthly' | 'quarterly';
-  recipients: string[];
-  isActive: boolean;
-  lastGeneratedAt?: Date;
-  nextScheduledAt?: Date;
-}
+type ReportType = "activity" | "revenue" | "performance" | "team" | "custom";
+type Frequency = "once" | "daily" | "weekly" | "monthly" | "quarterly";
 
+/**
+ * Scheduled reports using the real server shape:
+ * report = { id, name, type, frequency, status, recipients, nextScheduledAt, ... }
+ * stats = { totalScheduled, activeSchedules, pausedSchedules, totalGenerated,
+ *           successfulDeliveries, failedDeliveries }
+ */
 export function ReportDashboard() {
-  const [reports, setReports] = useState<ScheduledReport[]>([]);
   const [isCreating, setIsCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newType, setNewType] = useState<ReportType>("activity");
+  const [newFrequency, setNewFrequency] = useState<Frequency>("weekly");
+  const [newRecipients, setNewRecipients] = useState("");
 
-  // Fetch scheduled reports
-  const { data: scheduledReports, refetch } = trpc.reportScheduling.getScheduledReports.useQuery();
+  const reportsQuery = trpc.reportScheduling.getScheduledReports.useQuery(undefined, { retry: false });
+  const statsQuery = trpc.reportScheduling.getReportStats.useQuery(undefined, { retry: false });
+  const refetchAll = () => {
+    reportsQuery.refetch();
+    statsQuery.refetch();
+  };
 
-  // Get report statistics
-  const { data: stats } = trpc.reportScheduling.getReportStats.useQuery();
-
-  // Delete report
+  const createMutation = trpc.reportScheduling.createScheduledReport.useMutation({
+    onSuccess: () => {
+      refetchAll();
+      setIsCreating(false);
+      setNewName("");
+      setNewRecipients("");
+      toast.success("রিপোর্ট তৈরি করা হয়েছে");
+    },
+    onError: () => toast.error("রিপোর্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।"),
+  });
   const deleteMutation = trpc.reportScheduling.deleteScheduledReport.useMutation({
     onSuccess: () => {
-      refetch();
+      refetchAll();
+      toast.success("রিপোর্ট মুছে ফেলা হয়েছে");
     },
+    onError: () => toast.error("রিপোর্ট মোছা যায়নি।"),
   });
-
-  // Generate report manually
   const generateMutation = trpc.reportScheduling.generateReportManually.useMutation({
     onSuccess: () => {
-      refetch();
+      refetchAll();
+      toast.success("রিপোর্ট তৈরি করা হয়েছে");
     },
+    onError: () => toast.error("রিপোর্ট তৈরি করা যায়নি।"),
   });
 
-  const getReportTypeLabel = (type: string) => {
-    const labels: Record<string, string> = {
-      activity: 'কার্যকলাপ',
-      revenue: 'রাজস্ব',
-      performance: 'পারফরম্যান্স',
-      team: 'টিম',
-      custom: 'কাস্টম',
-    };
-    return labels[type] || type;
+  const handleCreate = () => {
+    if (!newName.trim()) {
+      toast.error("রিপোর্টের নাম দিন");
+      return;
+    }
+    createMutation.mutate({
+      name: newName.trim(),
+      reportType: newType,
+      frequency: newFrequency,
+      recipients: newRecipients.split(",").map((r) => r.trim()).filter(Boolean),
+    });
   };
 
-  const getFrequencyLabel = (freq: string) => {
-    const labels: Record<string, string> = {
-      once: 'একবার',
-      daily: 'দৈনিক',
-      weekly: 'সাপ্তাহিক',
-      monthly: 'মাসিক',
-      quarterly: 'ত্রৈমাসিক',
-    };
-    return labels[freq] || freq;
-  };
+  const typeLabel = (type: string) =>
+    ({ activity: "কার্যকলাপ", revenue: "রাজস্ব", performance: "পারফরম্যান্স", team: "টিম", custom: "কাস্টম" })[type] ?? type;
+  const frequencyLabel = (freq: string) =>
+    ({ once: "একবার", daily: "দৈনিক", weekly: "সাপ্তাহিক", monthly: "মাসিক", quarterly: "ত্রৈমাসিক" })[freq] ?? freq;
+
+  const stats = statsQuery.data;
+  const reports = reportsQuery.data ?? [];
 
   return (
     <div className="w-full space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <FileText className="w-5 h-5" />
@@ -76,70 +88,53 @@ export function ReportDashboard() {
         </Button>
       </div>
 
-      {/* Statistics */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">মোট রিপোর্ট</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.total || 0}</div>
-            </CardContent>
+            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">মোট নির্ধারিত রিপোর্ট</CardTitle></CardHeader>
+            <CardContent><div className="text-2xl font-bold">{stats.totalScheduled}</div></CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">সক্রিয়</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600">{stats.active || 0}</div>
-            </CardContent>
+            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">সক্রিয়</CardTitle></CardHeader>
+            <CardContent><div className="text-2xl font-bold text-green-600">{stats.activeSchedules}</div></CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">এই মাসে তৈরি</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.thisMonth || 0}</div>
-            </CardContent>
+            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">মোট তৈরি</CardTitle></CardHeader>
+            <CardContent><div className="text-2xl font-bold">{stats.totalGenerated}</div></CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">গড় প্রাপক</CardTitle>
-            </CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">সফল পাঠানো</CardTitle></CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.avgRecipients || 0}</div>
+              <div className="text-2xl font-bold">{stats.successfulDeliveries}</div>
+              <p className="text-xs text-gray-500">ব্যর্থ: {stats.failedDeliveries} · থামানো: {stats.pausedSchedules}</p>
             </CardContent>
           </Card>
         </div>
       )}
 
-      {/* Reports List */}
       <div className="space-y-4">
-        {scheduledReports && scheduledReports.length === 0 ? (
-          <Card>
-            <CardContent className="pt-6 text-center text-gray-500">
-              কোনো রিপোর্ট নেই। নতুন রিপোর্ট তৈরি করুন।
-            </CardContent>
-          </Card>
+        {reportsQuery.isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-gray-500">
+            <Loader2 className="w-5 h-5 animate-spin" /> লোড হচ্ছে...
+          </div>
+        ) : reportsQuery.isError ? (
+          <Card><CardContent className="pt-6 text-center text-gray-500">রিপোর্ট লোড করা যায়নি। সাইন ইন করা আছে কি না দেখুন।</CardContent></Card>
+        ) : reports.length === 0 ? (
+          <Card><CardContent className="pt-6 text-center text-gray-500">কোনো রিপোর্ট নেই। নতুন রিপোর্ট তৈরি করুন।</CardContent></Card>
         ) : (
-          scheduledReports?.map((report: ScheduledReport) => (
-            <Card key={report.reportId} className="hover:bg-gray-50">
+          reports.map((report) => (
+            <Card key={report.id} className="hover:bg-gray-50">
               <CardHeader>
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <CardTitle className="text-lg">{report.name}</CardTitle>
                     <CardDescription>
-                      {getReportTypeLabel(report.reportType)} • {getFrequencyLabel(report.frequency)}
+                      {typeLabel(report.type)} • {frequencyLabel(report.frequency)}
                     </CardDescription>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {report.isActive ? (
-                      <Badge variant="default">সক্রিয়</Badge>
-                    ) : (
-                      <Badge variant="secondary">নিষ্ক্রিয়</Badge>
-                    )}
-                  </div>
+                  <Badge variant={report.status === "active" ? "default" : "secondary"}>
+                    {report.status === "active" ? "সক্রিয়" : "থামানো"}
+                  </Badge>
                 </div>
               </CardHeader>
               <CardContent>
@@ -150,11 +145,11 @@ export function ReportDashboard() {
                       <p className="font-medium">{report.recipients.length} জন</p>
                     </div>
                     <div>
-                      <p className="text-gray-500">শেষ তৈরি</p>
+                      <p className="text-gray-500">পরবর্তী নির্ধারিত</p>
                       <p className="font-medium">
-                        {report.lastGeneratedAt
-                          ? new Date(report.lastGeneratedAt).toLocaleDateString('bn-BD')
-                          : 'কখনো না'}
+                        {report.nextScheduledAt
+                          ? new Date(report.nextScheduledAt).toLocaleDateString("bn-BD")
+                          : "—"}
                       </p>
                     </div>
                   </div>
@@ -162,19 +157,17 @@ export function ReportDashboard() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => generateMutation.mutate({ reportId: report.reportId })}
+                      disabled={generateMutation.isPending}
+                      onClick={() => generateMutation.mutate({ reportId: report.id })}
                     >
                       <Download className="w-4 h-4 mr-2" />
                       এখনই তৈরি করুন
                     </Button>
-                    <Button size="sm" variant="outline">
-                      <Edit2 className="w-4 h-4 mr-2" />
-                      সম্পাদনা করুন
-                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => deleteMutation.mutate({ reportId: report.reportId })}
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate({ reportId: report.id })}
                     >
                       <Trash2 className="w-4 h-4 mr-2" />
                       মুছুন
@@ -187,13 +180,10 @@ export function ReportDashboard() {
         )}
       </div>
 
-      {/* Create Report Modal */}
       {isCreating && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader>
-              <CardTitle>নতুন রিপোর্ট তৈরি করুন</CardTitle>
-            </CardHeader>
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-md">
+            <CardHeader><CardTitle>নতুন রিপোর্ট তৈরি করুন</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-2">রিপোর্টের নাম</label>
@@ -201,11 +191,13 @@ export function ReportDashboard() {
                   type="text"
                   className="w-full px-3 py-2 border rounded-md"
                   placeholder="রিপোর্টের নাম"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">রিপোর্টের ধরন</label>
-                <select className="w-full px-3 py-2 border rounded-md">
+                <select className="w-full px-3 py-2 border rounded-md" value={newType} onChange={(e) => setNewType(e.target.value as ReportType)}>
                   <option value="activity">কার্যকলাপ</option>
                   <option value="revenue">রাজস্ব</option>
                   <option value="performance">পারফরম্যান্স</option>
@@ -215,7 +207,7 @@ export function ReportDashboard() {
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">ফ্রিকোয়েন্সি</label>
-                <select className="w-full px-3 py-2 border rounded-md">
+                <select className="w-full px-3 py-2 border rounded-md" value={newFrequency} onChange={(e) => setNewFrequency(e.target.value as Frequency)}>
                   <option value="once">একবার</option>
                   <option value="daily">দৈনিক</option>
                   <option value="weekly">সাপ্তাহিক</option>
@@ -223,11 +215,21 @@ export function ReportDashboard() {
                   <option value="quarterly">ত্রৈমাসিক</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">প্রাপক (কমা দিয়ে আলাদা করুন)</label>
+                <input
+                  type="text"
+                  className="w-full px-3 py-2 border rounded-md"
+                  placeholder="name@example.com"
+                  value={newRecipients}
+                  onChange={(e) => setNewRecipients(e.target.value)}
+                />
+              </div>
               <div className="flex gap-2">
-                <Button onClick={() => setIsCreating(false)} variant="outline">
-                  বাতিল
+                <Button onClick={() => setIsCreating(false)} variant="outline">বাতিল</Button>
+                <Button onClick={handleCreate} disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "তৈরি হচ্ছে..." : "তৈরি করুন"}
                 </Button>
-                <Button onClick={() => setIsCreating(false)}>তৈরি করুন</Button>
               </div>
             </CardContent>
           </Card>
@@ -236,3 +238,5 @@ export function ReportDashboard() {
     </div>
   );
 }
+
+export default ReportDashboard;

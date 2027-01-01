@@ -43,7 +43,7 @@ export async function savePromptTemplate(data: TemplateData) {
           description: data.description,
           category: data.category,
           template: data.template,
-          variables: JSON.stringify(data.variables),
+          variables: data.variables,
           isPublic: data.isPublic,
           rating: data.rating.toString(),
           updatedAt: new Date(),
@@ -57,7 +57,7 @@ export async function savePromptTemplate(data: TemplateData) {
         description: data.description,
         category: data.category,
         template: data.template,
-        variables: JSON.stringify(data.variables),
+        variables: data.variables,
         isPublic: data.isPublic,
         rating: data.rating.toString(),
       });
@@ -66,7 +66,7 @@ export async function savePromptTemplate(data: TemplateData) {
     return { success: true, templateId: data.templateId };
   } catch (error) {
     console.error("Error saving prompt template:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -86,7 +86,7 @@ export async function getUserTemplates(userId: number) {
     return results;
   } catch (error) {
     console.error("Error fetching user templates:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -107,7 +107,7 @@ export async function getPublicTemplates(limit: number = 50) {
     return results;
   } catch (error) {
     console.error("Error fetching public templates:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -126,7 +126,7 @@ export async function deletePromptTemplate(templateId: string) {
     return { success: true, templateId };
   } catch (error) {
     console.error("Error deleting prompt template:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -157,7 +157,7 @@ export async function incrementTemplateUsage(templateId: string) {
     return { success: true, templateId };
   } catch (error) {
     console.error("Error incrementing template usage:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -212,7 +212,7 @@ export async function saveConversationShare(data: ShareData) {
     return { success: true, shareId: data.shareId };
   } catch (error) {
     console.error("Error saving conversation share:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -232,7 +232,7 @@ export async function getConversationShares(conversationId: number) {
     return results;
   } catch (error) {
     console.error("Error fetching conversation shares:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -252,7 +252,7 @@ export async function getSharedWithUser(userId: number) {
     return results;
   } catch (error) {
     console.error("Error fetching shares with user:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -273,7 +273,7 @@ export async function getPublicShares(limit: number = 50) {
     return results;
   } catch (error) {
     console.error("Error fetching public shares:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -292,7 +292,7 @@ export async function deleteConversationShare(shareId: string) {
     return { success: true, shareId };
   } catch (error) {
     console.error("Error deleting conversation share:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -323,7 +323,7 @@ export async function incrementShareAccess(shareId: string) {
     return { success: true, shareId };
   } catch (error) {
     console.error("Error incrementing share access:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }
 
@@ -350,6 +350,6 @@ export async function isShareExpired(shareId: string): Promise<boolean> {
     return false;
   } catch (error) {
     console.error("Error checking share expiration:", error);
-    throw error;
+    throw new Error("Database operation failed. Please try again.");
   }
 }

@@ -3,18 +3,18 @@
  * Exposes user segmentation functionality via tRPC endpoints
  */
 
-import { router, publicProcedure, protectedProcedure } from './trpc';
+import { router, adminProcedure, protectedProcedure } from './_core/trpc';
 import { userSegmentationService } from './userSegmentation';
 import { z } from 'zod';
 
 export const segmentationRouter = router({
   // Get all segments
-  getAllSegments: publicProcedure.query(async () => {
+  getAllSegments: adminProcedure.query(async () => {
     return userSegmentationService.getAllSegments();
   }),
 
   // Get specific segment
-  getSegment: publicProcedure
+  getSegment: adminProcedure
     .input(z.object({ segmentId: z.string() }))
     .query(async ({ input }) => {
       return userSegmentationService.getSegment(input.segmentId);
@@ -26,88 +26,67 @@ export const segmentationRouter = router({
   }),
 
   // Get segment users (admin only)
-  getSegmentUsers: protectedProcedure
+  getSegmentUsers: adminProcedure
     .input(z.object({ segmentId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .query(async ({ input }) => {
       return userSegmentationService.getSegmentUsers(input.segmentId);
     }),
 
   // Create custom segment (admin only)
-  createSegment: protectedProcedure
+  createSegment: adminProcedure
     .input(
       z.object({
         name: z.string(),
         description: z.string(),
-        criteria: z.record(z.any()),
+        criteria: z.record(z.string(), z.any()),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .mutation(async ({ input }) => {
       return userSegmentationService.createCustomSegment(input.name, input.description, input.criteria);
     }),
 
   // Update segment (admin only)
-  updateSegment: protectedProcedure
+  updateSegment: adminProcedure
     .input(
       z.object({
         segmentId: z.string(),
-        updates: z.record(z.any()),
+        updates: z.record(z.string(), z.any()),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .mutation(async ({ input }) => {
       return userSegmentationService.updateSegment(input.segmentId, input.updates);
     }),
 
   // Delete segment (admin only)
-  deleteSegment: protectedProcedure
+  deleteSegment: adminProcedure
     .input(z.object({ segmentId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .mutation(async ({ input }) => {
       return userSegmentationService.deleteSegment(input.segmentId);
     }),
 
   // Get segment statistics
-  getSegmentStats: protectedProcedure
+  getSegmentStats: adminProcedure
     .input(z.object({ segmentId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .query(async ({ input }) => {
       return userSegmentationService.getSegmentStats(input.segmentId);
     }),
 
   // Compare segments
-  compareSegments: protectedProcedure
+  compareSegments: adminProcedure
     .input(z.object({ segmentIds: z.array(z.string()) }))
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .query(async ({ input }) => {
       return userSegmentationService.getSegmentComparison(input.segmentIds);
     }),
 
   // Bulk assign users to segment (admin only)
-  bulkAssignUsers: protectedProcedure
+  bulkAssignUsers: adminProcedure
     .input(
       z.object({
         userIds: z.array(z.number()),
         segmentId: z.string(),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .mutation(async ({ input }) => {
       const count = userSegmentationService.bulkAssignUsers(input.userIds, input.segmentId);
       return { assigned: count };
     }),

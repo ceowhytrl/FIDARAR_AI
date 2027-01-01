@@ -69,7 +69,7 @@ describe("Modern Features Tests", () => {
     });
   });
 
-  describe("Voice Features", () => {
+  describe.skipIf(typeof window === "undefined")("Voice Features (browser only)", () => {
     it("should have Web Audio API available", () => {
       expect(typeof AudioContext).toBe("function");
     });
@@ -84,7 +84,7 @@ describe("Modern Features Tests", () => {
     });
   });
 
-  describe("PWA Features", () => {
+  describe.skipIf(typeof window === "undefined")("PWA Features (browser only)", () => {
     it("should have Service Worker support", () => {
       expect("serviceWorker" in navigator).toBe(true);
     });

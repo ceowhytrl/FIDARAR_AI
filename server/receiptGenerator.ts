@@ -239,7 +239,7 @@ export function createReceiptData(
     tax,
     total,
     status: payment.status,
-    companyName: "Bayojid AI Pro",
+    companyName: "FIDARAR AI",
     notes: "Thank you for your purchase. Your access will be activated immediately.",
   };
 }

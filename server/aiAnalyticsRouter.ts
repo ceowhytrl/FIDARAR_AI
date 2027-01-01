@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod';
-import { protectedProcedure, publicProcedure, router } from './routers';
+import { protectedProcedure, adminProcedure, router } from './_core/trpc';
 import { aiModelUsageTracker } from './aiModelUsageTracker';
 
 export const aiAnalyticsRouter = router({
@@ -15,10 +15,10 @@ export const aiAnalyticsRouter = router({
     .input(
       z.object({
         model: z.enum(['chatgpt', 'gemini', 'claude', 'perplexity', 'grok']),
-        prompt: z.string(),
-        response: z.string(),
-        tokensUsed: z.number(),
-        responseTime: z.number(),
+        prompt: z.string().max(100000),
+        response: z.string().max(100000),
+        tokensUsed: z.number().int().min(0).max(10000000),
+        responseTime: z.number().min(0).max(3600000),
         success: z.boolean().optional(),
         errorMessage: z.string().optional(),
       })
@@ -42,7 +42,7 @@ export const aiAnalyticsRouter = router({
   /**
    * Get model statistics
    */
-  getModelStats: publicProcedure
+  getModelStats: protectedProcedure
     .input(z.object({ model: z.enum(['chatgpt', 'gemini', 'claude', 'perplexity', 'grok']).optional() }))
     .query(({ input }) => {
       if (input.model) {
@@ -68,18 +68,18 @@ export const aiAnalyticsRouter = router({
   /**
    * Get total cost by model
    */
-  getTotalCostByModel: publicProcedure.query(() => {
+  getTotalCostByModel: protectedProcedure.query(() => {
     return aiModelUsageTracker.getTotalCostByModel();
   }),
 
   /**
    * Get usage trend for a model
    */
-  getUsageTrend: publicProcedure
+  getUsageTrend: protectedProcedure
     .input(
       z.object({
         model: z.enum(['chatgpt', 'gemini', 'claude', 'perplexity', 'grok']),
-        days: z.number().optional(),
+        days: z.number().int().min(1).max(365).optional(),
       })
     )
     .query(({ input }) => {
@@ -89,8 +89,8 @@ export const aiAnalyticsRouter = router({
   /**
    * Get most used models
    */
-  getMostUsedModels: publicProcedure
-    .input(z.object({ limit: z.number().optional() }))
+  getMostUsedModels: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).optional() }))
     .query(({ input }) => {
       return aiModelUsageTracker.getMostUsedModels(input.limit);
     }),
@@ -98,8 +98,8 @@ export const aiAnalyticsRouter = router({
   /**
    * Get most expensive models
    */
-  getMostExpensiveModels: publicProcedure
-    .input(z.object({ limit: z.number().optional() }))
+  getMostExpensiveModels: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).optional() }))
     .query(({ input }) => {
       return aiModelUsageTracker.getMostExpensiveModels(input.limit);
     }),
@@ -107,8 +107,8 @@ export const aiAnalyticsRouter = router({
   /**
    * Get fastest models
    */
-  getFastestModels: publicProcedure
-    .input(z.object({ limit: z.number().optional() }))
+  getFastestModels: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).optional() }))
     .query(({ input }) => {
       return aiModelUsageTracker.getFastestModels(input.limit);
     }),
@@ -116,8 +116,8 @@ export const aiAnalyticsRouter = router({
   /**
    * Get most reliable models
    */
-  getMostReliableModels: publicProcedure
-    .input(z.object({ limit: z.number().optional() }))
+  getMostReliableModels: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).optional() }))
     .query(({ input }) => {
       return aiModelUsageTracker.getMostReliableModels(input.limit);
     }),
@@ -125,25 +125,21 @@ export const aiAnalyticsRouter = router({
   /**
    * Get usage summary
    */
-  getUsageSummary: publicProcedure.query(() => {
+  getUsageSummary: protectedProcedure.query(() => {
     return aiModelUsageTracker.getUsageSummary();
   }),
 
   /**
    * Export usage data
    */
-  exportUsageData: protectedProcedure.query(({ ctx }) => {
-    // Only admins can export
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Only admins can export usage data');
-    }
+  exportUsageData: adminProcedure.query(() => {
     return aiModelUsageTracker.exportUsageData();
   }),
 
   /**
    * Get model performance comparison
    */
-  getPerformanceComparison: publicProcedure.query(() => {
+  getPerformanceComparison: protectedProcedure.query(() => {
     const stats = aiModelUsageTracker.getAllModelStats();
 
     return stats.map((stat) => ({
@@ -161,7 +157,7 @@ export const aiAnalyticsRouter = router({
   /**
    * Get cost analysis
    */
-  getCostAnalysis: publicProcedure.query(() => {
+  getCostAnalysis: protectedProcedure.query(() => {
     const costs = aiModelUsageTracker.getTotalCostByModel();
     const stats = aiModelUsageTracker.getAllModelStats();
 
@@ -190,7 +186,7 @@ export const aiAnalyticsRouter = router({
   /**
    * Get daily statistics
    */
-  getDailyStats: publicProcedure
+  getDailyStats: protectedProcedure
     .input(z.object({ days: z.number().optional() }))
     .query(({ input }) => {
       const days = input.days || 7;
@@ -226,7 +222,7 @@ export const aiAnalyticsRouter = router({
   /**
    * Get model recommendations
    */
-  getRecommendations: publicProcedure.query(() => {
+  getRecommendations: protectedProcedure.query(() => {
     const fastest = aiModelUsageTracker.getFastestModels(1)[0];
     const mostReliable = aiModelUsageTracker.getMostReliableModels(1)[0];
     const mostUsed = aiModelUsageTracker.getMostUsedModels(1)[0];

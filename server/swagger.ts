@@ -9,13 +9,13 @@ const options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'Bayojid AI Pro API',
+      title: 'FIDARAR AI API',
       version: '1.0.0',
-      description: 'Complete API documentation for Bayojid AI Pro - Multi-AI Chat Platform with Advanced Analytics and Payment Integration',
+      description: 'Complete API documentation for FIDARAR AI - Multi-AI Chat Platform with Advanced Analytics and Payment Integration',
       contact: {
-        name: 'Bayojid AI Pro Support',
-        email: 'support@bayojid-ai.com',
-        url: 'https://bayojid-ai.com',
+        name: 'FIDARAR AI Support',
+        email: '',
+        url: '',
       },
       license: {
         name: 'MIT',
@@ -28,7 +28,7 @@ const options = {
         description: 'Development Server',
       },
       {
-        url: 'https://api.bayojid-ai.com',
+        url: '',
         description: 'Production Server',
       },
     ],
@@ -228,7 +228,7 @@ export const swaggerUIOptions = {
       background: #764ba2;
     }
   `,
-  customSiteTitle: 'Bayojid AI Pro - API Documentation',
+  customSiteTitle: 'FIDARAR AI - API Documentation',
   swaggerOptions: {
     persistAuthorization: true,
     displayOperationId: false,
@@ -251,10 +251,10 @@ export const API_DOCS = {
  */
 export function getAPIDocumentationSummary() {
   return {
-    title: 'Bayojid AI Pro API',
+    title: 'FIDARAR AI API',
     version: '1.0.0',
-    description: 'Complete REST API for Bayojid AI Pro platform',
-    baseUrl: 'https://api.bayojid-ai.com',
+    description: 'Complete REST API for FIDARAR AI platform',
+    baseUrl: '',
     authentication: 'Bearer JWT Token',
     endpoints: {
       auth: {

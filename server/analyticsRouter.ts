@@ -36,8 +36,8 @@ export const analyticsRouter = router({
   getAllAnalytics: adminProcedure
     .input(
       z.object({
-        limit: z.number().default(100),
-        offset: z.number().default(0),
+        limit: z.number().int().min(1).max(500).default(100),
+        offset: z.number().int().min(0).default(0),
       })
     )
     .query(async ({ input }) => {

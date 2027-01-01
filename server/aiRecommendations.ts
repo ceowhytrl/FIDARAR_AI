@@ -3,7 +3,23 @@
  * Uses LLM to generate optimization recommendations
  */
 
-import { invokeLLM } from './server/_core/llm';
+import { invokeLLM } from './_core/llm';
+
+// LLM message content can be a string or an array of content parts;
+// extract the text parts for JSON parsing / plain-text returns.
+function contentToText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) =>
+        part && typeof part === 'object' && 'text' in part
+          ? String((part as { text: unknown }).text ?? '')
+          : ''
+      )
+      .join('');
+  }
+  return '';
+}
 
 export interface Recommendation {
   id: string;
@@ -86,7 +102,7 @@ export class AIRecommendationService {
         },
       });
 
-      const content = response.choices[0].message.content;
+      const content = contentToText(response.choices[0]?.message?.content);
       const parsed = JSON.parse(content);
 
       const recommendations: Recommendation[] = parsed.recommendations.map((rec: any, index: number) => ({
@@ -140,7 +156,7 @@ export class AIRecommendationService {
         ],
       });
 
-      return response.choices[0].message.content;
+      return contentToText(response.choices[0]?.message?.content);
     } catch (error) {
       console.error('Failed to get report scheduling suggestions:', error);
       return '';
@@ -175,7 +191,7 @@ export class AIRecommendationService {
         ],
       });
 
-      return response.choices[0].message.content;
+      return contentToText(response.choices[0]?.message?.content);
     } catch (error) {
       console.error('Failed to get segment optimization suggestions:', error);
       return '';
@@ -212,7 +228,7 @@ export class AIRecommendationService {
         ],
       });
 
-      return response.choices[0].message.content;
+      return contentToText(response.choices[0]?.message?.content);
     } catch (error) {
       console.error('Failed to get engagement optimization suggestions:', error);
       return '';
@@ -247,7 +263,7 @@ export class AIRecommendationService {
         ],
       });
 
-      return response.choices[0].message.content;
+      return contentToText(response.choices[0]?.message?.content);
     } catch (error) {
       console.error('Failed to get quota optimization suggestions:', error);
       return '';

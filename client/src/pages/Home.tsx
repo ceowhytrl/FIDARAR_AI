@@ -1,231 +1,158 @@
-import React, { useState } from "react";
-import { useLocation } from "wouter";
-import { useAuth } from "@/_core/hooks/useAuth";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { 
-  Loader2, LogOut, Search, Moon, Sun, 
-  Palette, Code, ShoppingCart, Smartphone, 
-  Brain, Lightbulb, FileText, Music, Send, Paperclip
+import {
+  Brain,
+  MessageSquare,
+  GraduationCap,
+  Users,
+  Trophy,
+  CreditCard,
+  LayoutTemplate,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc";
-import { getLoginUrl } from "@/const";
-import { useTheme } from "@/contexts/ThemeContext";
-import { SettingsMenu } from "@/components/SettingsMenu";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { DemoChat } from "@/components/DemoChat";
 
 export default function Home() {
-  const { user, loading, isAuthenticated, logout } = useAuth();
-  const [, navigate] = useLocation();
-  const { theme, toggleTheme } = useTheme();
-  const [searchQuery, setSearchQuery] = useState("");
+  const { user, isAuthenticated } = useAuth();
+  const { t } = useLanguage();
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-        <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex flex-col items-center justify-center p-4">
-        {/* Background Elements */}
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute top-0 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl" />
-        </div>
-
-        {/* Content */}
-        <div className="relative text-center max-w-2xl">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-purple-500 to-blue-500 rounded-lg mb-6">
-            <Brain className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-5xl font-bold text-white mb-4">Bayojid AI Pro</h1>
-          <p className="text-xl text-gray-300 mb-8">
-            আপনার ব্যক্তিগত AI সহায়ক - যেকোনো কিছু তৈরি করুন, যেকোনো সমস্যা সমাধান করুন
-          </p>
-          <Button
-            onClick={() => (window.location.href = getLoginUrl())}
-            className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white px-8 py-3 text-lg font-semibold"
-          >
-            শুরু করুন
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  // Feature cards data
   const features = [
     {
-      icon: Palette,
-      title: "Design to Code",
-      description: "Upload an image and have AI build it",
-      color: "from-pink-500 to-rose-500"
+      icon: MessageSquare,
+      title: t("AI chat", "AI চ্যাট"),
+      description: t(
+        "Chat in English or Bangla and save your conversations.",
+        "বাংলা বা ইংরেজিতে চ্যাট করো, কথোপকথন সংরক্ষণ করো।"
+      ),
+      href: "/chat",
     },
     {
-      icon: Code,
-      title: "Build a fullstack app",
-      description: "Create a templated full-stack application",
-      color: "from-blue-500 to-cyan-500"
+      icon: LayoutTemplate,
+      title: t("Chat templates", "চ্যাট টেমপ্লেট"),
+      description: t(
+        "Reusable prompts for study, writing, and work.",
+        "পড়াশোনা, লেখা আর কাজের জন্য তৈরি প্রম্পট।"
+      ),
+      href: "/templates",
     },
     {
-      icon: ShoppingCart,
-      title: "Launch a storefront",
-      description: "Create a beautiful online shop",
-      color: "from-green-500 to-emerald-500"
+      icon: GraduationCap,
+      title: t("Learn with AI", "AI দিয়ে শেখো"),
+      description: t(
+        "Step-by-step help for school, college, and coding.",
+        "স্কুল, কলেজ আর কোডিংয়ে ধাপে ধাপে সাহায্য।"
+      ),
+      href: "/chat",
     },
     {
-      icon: Smartphone,
-      title: "Mobile App",
-      description: "Build iOS and Android apps",
-      color: "from-orange-500 to-red-500"
+      icon: Users,
+      title: t("Community", "কমিউনিটি"),
+      description: t(
+        "Share ideas and learn together with other users.",
+        "অন্য ব্যবহারকারীদের সঙ্গে ধারণা ভাগ করে একসাথে শেখো।"
+      ),
+      href: "/community",
     },
     {
-      icon: FileText,
-      title: "Write Content",
-      description: "Generate articles, blogs, and documents",
-      color: "from-indigo-500 to-purple-500"
+      icon: Trophy,
+      title: t("Challenges", "চ্যালেঞ্জ"),
+      description: t(
+        "Join challenges and climb the leaderboard.",
+        "চ্যালেঞ্জে যোগ দিয়ে লিডারবোর্ডে এগিয়ে যাও।"
+      ),
+      href: "/challenges",
     },
     {
-      icon: Music,
-      title: "Create Music",
-      description: "Generate original music and audio",
-      color: "from-yellow-500 to-orange-500"
+      icon: CreditCard,
+      title: t("Plans", "প্ল্যান"),
+      description: t(
+        "Start free. Upgrade only when you need more.",
+        "ফ্রি দিয়ে শুরু করো। দরকার হলেই আপগ্রেড করো।"
+      ),
+      href: "/payment",
     },
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-      {/* Background Elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl" />
-      </div>
-
-      {/* Header */}
-      <div className="relative border-b border-slate-700/50 bg-slate-900/50 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-blue-500 rounded-lg flex items-center justify-center">
-              <Brain className="w-6 h-6 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold text-white">Bayojid AI</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              className="text-gray-300 hover:text-white"
-            >
-              {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-            </Button>
-            <div className="flex items-center gap-2 text-gray-300">
-              <span>{user?.name || "User"}</span>
-            </div>
-            <SettingsMenu
-              onPublishApp={() => alert("Publish App feature coming soon!")}
-              onPublishWebsite={() => alert("Publish Website feature coming soon!")}
-            />
-          </div>
+    <div className="mx-auto w-full max-w-5xl space-y-10 px-4 py-8 sm:py-12">
+      <section className="space-y-4 text-center">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-600 to-blue-600">
+          <Brain className="h-8 w-8 text-white" />
         </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="relative max-w-6xl mx-auto px-6 py-12">
-        {/* Welcome Section */}
-        <div className="text-center mb-16">
-          <h2 className="text-5xl font-bold text-white mb-4">
-            What would you like to do?
-          </h2>
-          <p className="text-xl text-gray-400">
-            Choose from our AI-powered tools to create, build, and innovate
+        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+          FIDARAR AI
+        </h1>
+        <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
+          {t(
+            "Your AI assistant by WHYTRL — ask, learn, and create in English and Bangla.",
+            "WHYTRL-এর AI সহায়ক — বাংলা ও ইংরেজিতে জিজ্ঞেস করো, শেখো, তৈরি করো।"
+          )}
+        </p>
+        {isAuthenticated ? (
+          <p className="text-sm text-muted-foreground">
+            {t("Welcome back", "আবার স্বাগতম")}
+            {user?.name ? `, ${user.name}` : ""}.
           </p>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link href="/signup">
+              <Button className="min-h-11 px-6">
+                {t("Get started free", "ফ্রি শুরু করো")}
+              </Button>
+            </Link>
+            <Link href="/login">
+              <Button variant="outline" className="min-h-11 px-6">
+                {t("Log in", "লগ ইন")}
+              </Button>
+            </Link>
+          </div>
+        )}
+      </section>
 
-        {/* Feature Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-          {features.map((feature, index) => {
-            const Icon = feature.icon;
-            return (
-              <Card
-                key={index}
-                className="group bg-slate-800/50 border-slate-700 hover:border-slate-600 backdrop-blur-sm cursor-pointer transition-all hover:shadow-lg hover:shadow-purple-500/20"
-              >
-                <div className="p-6 space-y-4">
-                  <div className={`w-12 h-12 bg-gradient-to-br ${feature.color} rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform`}>
-                    <Icon className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-white">{feature.title}</h3>
-                    <p className="text-sm text-gray-400 mt-1">{feature.description}</p>
-                  </div>
-                </div>
+      <section className="mx-auto w-full max-w-2xl">
+        <DemoChat />
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {features.map(feature => {
+          const Icon = feature.icon;
+          return (
+            <Link key={feature.title} href={feature.href}>
+              <Card className="h-full cursor-pointer space-y-2 p-5 transition-colors hover:bg-accent">
+                <Icon className="h-7 w-7 text-primary" />
+                <h2 className="font-semibold">{feature.title}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {feature.description}
+                </p>
               </Card>
-            );
-          })}
-        </div>
+            </Link>
+          );
+        })}
+      </section>
 
-        {/* Search/Chat Section */}
-        <div className="max-w-2xl mx-auto">
-          <div className="bg-slate-800/50 border border-slate-700 rounded-2xl backdrop-blur-sm p-4 space-y-4">
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="absolute left-4 top-3.5 w-5 h-5 text-gray-400" />
-              <Input
-                type="text"
-                placeholder="Ask anything..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-12 pr-4 py-3 bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500 rounded-lg focus:border-purple-500 focus:ring-purple-500"
-              />
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex gap-2 flex-wrap">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-gray-300 hover:text-white hover:bg-slate-700/50"
-              >
-                <Paperclip className="w-4 h-4 mr-2" />
-                Upload
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-gray-300 hover:text-white hover:bg-slate-700/50"
-              >
-                <Palette className="w-4 h-4 mr-2" />
-                Image
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-gray-300 hover:text-white hover:bg-slate-700/50"
-              >
-                <Lightbulb className="w-4 h-4 mr-2" />
-                Ideas
-              </Button>
-              <div className="flex-1" />
-              <Button
-                size="sm"
-                className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white"
-              >
-                <Send className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-
-          {/* Quick Tips */}
-          <div className="mt-6 text-center text-sm text-gray-400">
-            <p>💡 Tip: Use natural language to describe what you want to create</p>
-          </div>
-        </div>
-      </div>
+      <footer className="space-y-2 border-t border-border pt-6 text-center text-sm text-muted-foreground">
+        <p>
+          FIDARAR AI {t("by", "—")}{" "}
+          <span className="font-medium text-foreground">WHYTRL</span>{" "}
+          {t(
+            "(Why Technology And Research Labs)",
+            "(Why Technology And Research Labs)"
+          )}
+        </p>
+        <p className="space-x-4">
+          <Link href="/terms" className="underline">
+            {t("Terms", "শর্তাবলি")}
+          </Link>
+          <Link href="/privacy" className="underline">
+            {t("Privacy", "গোপনীয়তা")}
+          </Link>
+          <Link href="/payment" className="underline">
+            {t("Plans", "প্ল্যান")}
+          </Link>
+        </p>
+      </footer>
     </div>
   );
 }

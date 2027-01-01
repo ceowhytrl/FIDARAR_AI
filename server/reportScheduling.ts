@@ -13,6 +13,7 @@ export interface ScheduledReport {
   recipients: string[];
   metrics: string[];
   filters?: Record<string, unknown>;
+  template?: string;
   nextScheduledAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +43,7 @@ export function createScheduledReport(data: {
   recipients: string[];
   metrics: string[];
   filters?: Record<string, unknown>;
+  template?: string;
 }): ScheduledReport {
   const id = `report_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   const report: ScheduledReport = {
@@ -55,6 +57,7 @@ export function createScheduledReport(data: {
     recipients: data.recipients,
     metrics: data.metrics,
     filters: data.filters || {},
+    template: data.template,
     nextScheduledAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -85,7 +88,9 @@ export function updateScheduledReport(
   const report = scheduledReports.get(reportId);
   if (!report) return null;
 
-  Object.assign(report, updates, { updatedAt: new Date() });
+  // Never let an update rewrite identity/ownership fields.
+  const { id: _id, userId: _userId, createdAt: _createdAt, ...safeUpdates } = updates;
+  Object.assign(report, safeUpdates, { updatedAt: new Date() });
   return report;
 }
 

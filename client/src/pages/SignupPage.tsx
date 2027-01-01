@@ -4,9 +4,14 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, User, Loader2, Eye, EyeOff, ArrowRight, AlertCircle } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export function SignupPage() {
+  const { t } = useLanguage();
+  const [, setLocation] = useLocation();
+  const utils = trpc.useUtils();
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -17,7 +22,6 @@ export function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [passwordStrength, setPasswordStrength] = useState(0);
 
@@ -31,58 +35,70 @@ export function SignupPage() {
     return strength;
   };
 
+  const signupMutation = trpc.auth.signup.useMutation({
+    onSuccess: async () => {
+      await utils.auth.me.invalidate();
+      setLocation("/dashboard");
+    },
+    onError: (err) => {
+      if (err.message.includes("not configured")) {
+        setError(
+          t(
+            "Accounts are not set up yet. You can still use the demo chat on the home page.",
+            "অ্যাকাউন্ট এখনো চালু হয়নি। হোম পেজের ডেমো চ্যাট এখনই ব্যবহার করতে পারো।"
+          )
+        );
+      } else if (err.data?.code === "CONFLICT") {
+        setError(
+          t(
+            "This email is already registered. Please sign in instead.",
+            "এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট খোলা আছে। অনুগ্রহ করে সাইন ইন করুন।"
+          )
+        );
+      } else {
+        setError(
+          t(
+            "Sign-up failed. Please check your details and try again.",
+            "সাইন আপ করা যায়নি। তথ্য ঠিক আছে কি না দেখে আবার চেষ্টা করুন।"
+          )
+        );
+      }
+    },
+  });
+  const isLoading = signupMutation.isPending;
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-
-    if (name === "password") {
-      setPasswordStrength(calculatePasswordStrength(value));
-    }
+    if (name === "password") setPasswordStrength(calculatePasswordStrength(value));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-
-    // Validation
     if (!formData.firstName || !formData.lastName || !formData.email || !formData.password) {
-      setError("Please fill in all fields");
+      setError(t("Please fill in all fields.", "সব ঘর পূরণ করুন।"));
       return;
     }
-
     if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("Passwords do not match.", "পাসওয়ার্ড দুটি মিলছে না।"));
       return;
     }
-
     if (formData.password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError(t("Password must be at least 8 characters.", "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।"));
       return;
     }
-
     if (!agreeTerms) {
-      setError("Please agree to the terms and conditions");
+      setError(t("Please agree to the terms and conditions.", "শর্তাবলিতে সম্মতি দিন।"));
       return;
     }
-
-    setIsLoading(true);
-
-    try {
-      // TODO: Replace with actual tRPC mutation
-      // const result = await trpc.auth.signup.useMutation({...})
-      
-      console.log("Signup attempt:", formData);
-      
-      // Simulate delay
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      
-      // Redirect to dashboard or email verification
-      window.location.href = "/dashboard";
-    } catch (err) {
-      setError("Signup failed. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
+    signupMutation.mutate({
+      firstName: formData.firstName,
+      lastName: formData.lastName,
+      email: formData.email,
+      password: formData.password,
+      confirmPassword: formData.confirmPassword,
+    });
   };
 
   const getPasswordStrengthColor = () => {
@@ -94,181 +110,101 @@ export function SignupPage() {
   };
 
   const getPasswordStrengthText = () => {
-    if (passwordStrength <= 1) return "Weak";
-    if (passwordStrength <= 2) return "Fair";
-    if (passwordStrength <= 3) return "Good";
-    if (passwordStrength <= 4) return "Strong";
-    return "Very Strong";
+    if (passwordStrength <= 1) return t("Weak", "দুর্বল");
+    if (passwordStrength <= 2) return t("Fair", "মোটামুটি");
+    if (passwordStrength <= 3) return t("Good", "ভালো");
+    if (passwordStrength <= 4) return t("Strong", "শক্তিশালী");
+    return t("Very strong", "খুব শক্তিশালী");
   };
+
+  const inputClass = "bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500";
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-      {/* Background Elements */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute top-0 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl" />
         <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl" />
       </div>
-
-      {/* Content */}
       <div className="relative w-full max-w-md">
-        {/* Logo/Brand */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-br from-purple-500 to-blue-500 rounded-lg mb-4">
-            <span className="text-white font-bold text-xl">BA</span>
+            <span className="text-white font-bold text-xl">F</span>
           </div>
-          <h1 className="text-3xl font-bold text-white mb-2">Join Bayojid AI</h1>
-          <p className="text-gray-400">Create your account and start building with AI</p>
+          <h1 className="text-3xl font-bold text-white mb-2">{t("Join FIDARAR AI", "FIDARAR AI-তে যোগ দিন")}</h1>
+          <p className="text-gray-400">
+            {t("Create your account to start using FIDARAR AI by WHYTRL", "WHYTRL-এর FIDARAR AI ব্যবহার শুরু করতে অ্যাকাউন্ট তৈরি করুন")}
+          </p>
         </div>
 
-        {/* Signup Card */}
         <Card className="p-8 bg-slate-800/50 border-slate-700 backdrop-blur-sm">
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Name Fields */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-200">First Name</label>
+                <label className="text-sm font-medium text-gray-200">{t("First name", "নামের প্রথম অংশ")}</label>
                 <div className="relative">
                   <User className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-                  <Input
-                    type="text"
-                    name="firstName"
-                    placeholder="John"
-                    value={formData.firstName}
-                    onChange={handleInputChange}
-                    className="pl-10 bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500"
-                    disabled={isLoading}
-                  />
+                  <Input type="text" name="firstName" value={formData.firstName} onChange={handleInputChange} className={`pl-10 ${inputClass}`} disabled={isLoading} autoComplete="given-name" />
                 </div>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-200">Last Name</label>
-                <Input
-                  type="text"
-                  name="lastName"
-                  placeholder="Doe"
-                  value={formData.lastName}
-                  onChange={handleInputChange}
-                  className="bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500"
-                  disabled={isLoading}
-                />
+                <label className="text-sm font-medium text-gray-200">{t("Last name", "নামের শেষ অংশ")}</label>
+                <Input type="text" name="lastName" value={formData.lastName} onChange={handleInputChange} className={inputClass} disabled={isLoading} autoComplete="family-name" />
               </div>
             </div>
 
-            {/* Email Field */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Email Address</label>
+              <label className="text-sm font-medium text-gray-200">{t("Email address", "ইমেইল ঠিকানা")}</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-                <Input
-                  type="email"
-                  name="email"
-                  placeholder="you@example.com"
-                  value={formData.email}
-                  onChange={handleInputChange}
-                  className="pl-10 bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500"
-                  disabled={isLoading}
-                />
+                <Input type="email" name="email" placeholder="you@example.com" value={formData.email} onChange={handleInputChange} className={`pl-10 ${inputClass}`} disabled={isLoading} autoComplete="email" />
               </div>
             </div>
 
-            {/* Password Field */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Password</label>
+              <label className="text-sm font-medium text-gray-200">{t("Password", "পাসওয়ার্ড")}</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  placeholder="••••••••"
-                  value={formData.password}
-                  onChange={handleInputChange}
-                  className="pl-10 pr-10 bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500"
-                  disabled={isLoading}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-300"
-                  disabled={isLoading}
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-5 h-5" />
-                  ) : (
-                    <Eye className="w-5 h-5" />
-                  )}
+                <Input type={showPassword ? "text" : "password"} name="password" placeholder="••••••••" value={formData.password} onChange={handleInputChange} className={`pl-10 pr-10 ${inputClass}`} disabled={isLoading} autoComplete="new-password" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3 text-gray-400 hover:text-gray-300" disabled={isLoading} aria-label={showPassword ? t("Hide password", "পাসওয়ার্ড লুকান") : t("Show password", "পাসওয়ার্ড দেখান")}>
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
-
-              {/* Password Strength Indicator */}
               {formData.password && (
                 <div className="space-y-2">
                   <div className="flex gap-1">
-                    {[...Array(5)].map((_, i) => (
-                      <div
-                        key={i}
-                        className={`h-1 flex-1 rounded-full ${
-                          i < passwordStrength ? getPasswordStrengthColor() : "bg-slate-600"
-                        }`}
-                      />
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <div key={i} className={`h-1 flex-1 rounded-full ${i < passwordStrength ? getPasswordStrengthColor() : "bg-slate-600"}`} />
                     ))}
                   </div>
                   <p className="text-xs text-gray-400">
-                    Password strength: <span className="text-gray-300 font-medium">{getPasswordStrengthText()}</span>
+                    {t("Password strength:", "পাসওয়ার্ডের শক্তি:")} <span className="text-gray-300 font-medium">{getPasswordStrengthText()}</span>
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Confirm Password Field */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Confirm Password</label>
+              <label className="text-sm font-medium text-gray-200">{t("Confirm password", "পাসওয়ার্ড আবার লিখুন")}</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-                <Input
-                  type={showConfirmPassword ? "text" : "password"}
-                  name="confirmPassword"
-                  placeholder="••••••••"
-                  value={formData.confirmPassword}
-                  onChange={handleInputChange}
-                  className="pl-10 pr-10 bg-slate-700/50 border-slate-600 text-white placeholder:text-gray-500"
-                  disabled={isLoading}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-300"
-                  disabled={isLoading}
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className="w-5 h-5" />
-                  ) : (
-                    <Eye className="w-5 h-5" />
-                  )}
+                <Input type={showConfirmPassword ? "text" : "password"} name="confirmPassword" placeholder="••••••••" value={formData.confirmPassword} onChange={handleInputChange} className={`pl-10 pr-10 ${inputClass}`} disabled={isLoading} autoComplete="new-password" />
+                <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-3 top-3 text-gray-400 hover:text-gray-300" disabled={isLoading} aria-label={showConfirmPassword ? t("Hide password", "পাসওয়ার্ড লুকান") : t("Show password", "পাসওয়ার্ড দেখান")}>
+                  {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
             </div>
 
-            {/* Terms Checkbox */}
             <label className="flex items-start gap-3 cursor-pointer">
-              <Checkbox
-                checked={agreeTerms}
-                onCheckedChange={(checked) => setAgreeTerms(checked as boolean)}
-                disabled={isLoading}
-                className="mt-1"
-              />
+              <Checkbox checked={agreeTerms} onCheckedChange={(checked) => setAgreeTerms(checked === true)} disabled={isLoading} className="mt-1" />
               <span className="text-sm text-gray-300">
-                I agree to the{" "}
-                <Link href="/terms">
-                  <a className="text-purple-400 hover:text-purple-300">Terms of Service</a>
-                </Link>{" "}
-                and{" "}
-                <Link href="/privacy">
-                  <a className="text-purple-400 hover:text-purple-300">Privacy Policy</a>
-                </Link>
+                {t("I agree to the", "আমি সম্মত আছি")}{" "}
+                <Link href="/terms" className="text-purple-400 hover:text-purple-300">{t("Terms of Service", "সেবার শর্তাবলি")}</Link>{" "}
+                {t("and", "ও")}{" "}
+                <Link href="/privacy" className="text-purple-400 hover:text-purple-300">{t("Privacy Policy", "গোপনীয়তা নীতি")}</Link>
+                {t("", "-তে")}
               </span>
             </label>
 
-            {/* Error Message */}
             {error && (
               <div className="p-3 bg-red-500/10 border border-red-500/50 rounded-lg flex items-start gap-2">
                 <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
@@ -276,85 +212,26 @@ export function SignupPage() {
               </div>
             )}
 
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              disabled={isLoading || !agreeTerms}
-              className="w-full bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white font-semibold py-2 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
+            <Button type="submit" disabled={isLoading || !agreeTerms} className="w-full bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white font-semibold py-2 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50">
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating account...
+                  {t("Creating account...", "অ্যাকাউন্ট তৈরি হচ্ছে...")}
                 </>
               ) : (
                 <>
-                  Create Account
+                  {t("Create account", "অ্যাকাউন্ট তৈরি করুন")}
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </Button>
           </form>
-
-          {/* Divider */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-600" />
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-slate-800/50 text-gray-400">Or sign up with</span>
-            </div>
-          </div>
-
-          {/* OAuth Buttons */}
-          <div className="space-y-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full bg-slate-700/50 border-slate-600 text-gray-200 hover:bg-slate-600 hover:text-white"
-              disabled={isLoading}
-            >
-              <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24">
-                <path
-                  fill="currentColor"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="currentColor"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="currentColor"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                />
-                <path
-                  fill="currentColor"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                />
-              </svg>
-              Google
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full bg-slate-700/50 border-slate-600 text-gray-200 hover:bg-slate-600 hover:text-white"
-              disabled={isLoading}
-            >
-              <svg className="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v 3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
-              </svg>
-              GitHub
-            </Button>
-          </div>
         </Card>
 
-        {/* Login Link */}
         <p className="text-center text-gray-400 mt-6">
-          Already have an account?{" "}
-          <Link href="/login">
-            <a className="text-purple-400 hover:text-purple-300 font-semibold transition-colors">
-              Sign in
-            </a>
+          {t("Already have an account?", "আগেই অ্যাকাউন্ট আছে?")}{" "}
+          <Link href="/login" className="text-purple-400 hover:text-purple-300 font-semibold transition-colors">
+            {t("Sign in", "সাইন ইন করুন")}
           </Link>
         </p>
       </div>

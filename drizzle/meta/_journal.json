@@ -85,6 +85,13 @@
       "when": 1777707416768,
       "tag": "0011_amusing_master_chief",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1798827880364,
+      "tag": "0012_fidarar_auth_and_missing_tables",
+      "breakpoints": true
     }
   ]
 }

@@ -3,11 +3,12 @@
  * Uses node-cron to schedule recurring tasks
  */
 
-import cron from 'node-cron';
+import cron, { type ScheduledTask as CronScheduledTask } from 'node-cron';
 import * as jobService from './backgroundJobs';
 import * as reportService from './reportScheduling';
 import * as analyticsService from './apiUsageAnalytics';
 import * as auditService from './userActivityAuditLog';
+import * as notificationService from './webhookNotificationDelivery';
 
 interface ScheduledTask {
   name: string;
@@ -16,7 +17,7 @@ interface ScheduledTask {
   enabled: boolean;
 }
 
-const scheduledTasks: Map<string, cron.ScheduledTask> = new Map();
+const scheduledTasks: Map<string, CronScheduledTask> = new Map();
 
 /**
  * Task: Generate Daily Reports
@@ -28,20 +29,20 @@ async function generateDailyReports(): Promise<void> {
     const dailyReports = reportService.getScheduledReportsByFrequency('daily');
     
     for (const report of dailyReports) {
-      if (report.isActive) {
+      if (report.status === 'active') {
         const job = jobService.createJob(
           'report_generation',
           {
-            reportId: report.reportId,
-            userId: 0, // System job
+            reportId: report.id,
+            userId: report.userId,
           },
           {
             priority: 'normal',
-            maxRetries: 3,
+            maxAttempts: 3,
           }
         );
         
-        console.log(`[Scheduler] Created report generation job: ${job.id} for report: ${report.reportId}`);
+        console.log(`[Scheduler] Created report generation job: ${job.id} for report: ${report.id}`);
       }
     }
   } catch (error) {
@@ -59,16 +60,16 @@ async function generateWeeklyReports(): Promise<void> {
     const weeklyReports = reportService.getScheduledReportsByFrequency('weekly');
     
     for (const report of weeklyReports) {
-      if (report.isActive) {
+      if (report.status === 'active') {
         const job = jobService.createJob(
           'report_generation',
           {
-            reportId: report.reportId,
-            userId: 0,
+            reportId: report.id,
+            userId: report.userId,
           },
           {
             priority: 'normal',
-            maxRetries: 3,
+            maxAttempts: 3,
           }
         );
         
@@ -90,16 +91,16 @@ async function generateMonthlyReports(): Promise<void> {
     const monthlyReports = reportService.getScheduledReportsByFrequency('monthly');
     
     for (const report of monthlyReports) {
-      if (report.isActive) {
+      if (report.status === 'active') {
         const job = jobService.createJob(
           'report_generation',
           {
-            reportId: report.reportId,
-            userId: 0,
+            reportId: report.id,
+            userId: report.userId,
           },
           {
             priority: 'normal',
-            maxRetries: 3,
+            maxAttempts: 3,
           }
         );
         
@@ -121,16 +122,16 @@ async function generateQuarterlyReports(): Promise<void> {
     const quarterlyReports = reportService.getScheduledReportsByFrequency('quarterly');
     
     for (const report of quarterlyReports) {
-      if (report.isActive) {
+      if (report.status === 'active') {
         const job = jobService.createJob(
           'report_generation',
           {
-            reportId: report.reportId,
-            userId: 0,
+            reportId: report.id,
+            userId: report.userId,
           },
           {
             priority: 'normal',
-            maxRetries: 3,
+            maxAttempts: 3,
           }
         );
         
@@ -149,26 +150,20 @@ async function generateQuarterlyReports(): Promise<void> {
 async function processNotificationQueue(): Promise<void> {
   console.log('[Scheduler] Processing notification queue...');
   try {
-    const pendingNotifications = 10; // Placeholder - get from service
-    
-    if (pendingNotifications > 0) {
-      console.log(`[Scheduler] Found ${pendingNotifications} pending notifications`);
-      
-      // Create batch job for notification delivery
-      const job = jobService.createJob(
-        'notification_delivery',
-        {
-          batchSize: 10,
-          userId: 0,
-        },
-        {
-          priority: 'high',
-          maxRetries: 5,
-        }
-      );
-      
-      console.log(`[Scheduler] Created notification delivery job: ${job.id}`);
+    const stats = notificationService.getDeliveryStats();
+    const pending = stats.pending + stats.retrying;
+    if (pending === 0) {
+      console.log('[Scheduler] No pending notifications');
+      return;
     }
+    // Delivery records are delivered per-record via notification_delivery
+    // jobs (see jobHandlers). There is no API to enumerate pending records
+    // across users, so log the real backlog instead of creating a batch
+    // job that no handler could execute.
+    console.warn(
+      `[Scheduler] ${pending} notification(s) pending/retrying; ` +
+        'they are delivered by per-record notification_delivery jobs'
+    );
   } catch (error) {
     console.error('[Scheduler] Notification queue processing failed:', error);
   }
@@ -188,7 +183,7 @@ async function cleanupOldMetrics(): Promise<void> {
       },
       {
         priority: 'low',
-        maxRetries: 2,
+        maxAttempts: 2,
       }
     );
     
@@ -212,7 +207,7 @@ async function cleanupOldAuditLogs(): Promise<void> {
       },
       {
         priority: 'low',
-        maxRetries: 2,
+        maxAttempts: 2,
       }
     );
     
@@ -229,25 +224,30 @@ async function cleanupOldAuditLogs(): Promise<void> {
 async function detectSuspiciousActivity(): Promise<void> {
   console.log('[Scheduler] Analyzing for suspicious activity...');
   try {
-    const suspiciousActivities = auditService.detectSuspiciousActivity();
-    
-    if (suspiciousActivities.length > 0) {
-      console.log(`[Scheduler] Found ${suspiciousActivities.length} suspicious activities`);
-      
-      // Log each suspicious activity
-      for (const activity of suspiciousActivities) {
-        auditService.logAuditEntry(
-          activity.userId,
-          'suspicious_activity_detected',
-          { type: 'security', id: activity.id },
-          {
-            status: 'warning',
-            severity: 'high',
-            details: activity,
-          }
-        );
-      }
+    const recentLogs = auditService.getAuditLogs({ limit: 1000 });
+    const userIds = Array.from(new Set(recentLogs.map((log) => log.userId)));
+
+    let flagged = 0;
+    for (const userId of userIds) {
+      const result = auditService.detectSuspiciousActivity(userId);
+      if (!result.suspicious) continue;
+      flagged++;
+      auditService.logAuditEntry(
+        userId,
+        'security_event',
+        { type: 'security', id: String(userId) },
+        {
+          status: 'success',
+          severity: result.severity,
+          details: {
+            event: 'suspicious_activity_detected',
+            reason: result.reason,
+            eventCount: result.events.length,
+          },
+        }
+      );
     }
+    console.log(`[Scheduler] Suspicious activity check complete: ${flagged} user(s) flagged`);
   } catch (error) {
     console.error('[Scheduler] Suspicious activity detection failed:', error);
   }
@@ -264,9 +264,9 @@ async function generateAnalyticsSummary(): Promise<void> {
     
     console.log('[Scheduler] Analytics summary generated:', {
       totalRequests: summary.totalRequests,
-      successRate: summary.successRate,
-      averageLatency: summary.averageLatency,
-      totalCost: summary.totalCost,
+      successfulRequests: summary.successfulRequests,
+      failedRequests: summary.failedRequests,
+      averageResponseTime: summary.averageResponseTime,
     });
   } catch (error) {
     console.error('[Scheduler] Analytics summary generation failed:', error);

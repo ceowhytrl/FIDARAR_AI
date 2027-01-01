@@ -3,17 +3,14 @@
  * Exposes report scheduling and management via tRPC endpoints
  */
 
-import { router, protectedProcedure } from './trpc';
+import { router, adminProcedure } from './_core/trpc';
 import { getEmailService } from './emailService';
 import { getReportScheduler, initializeReportScheduler } from './reportScheduler';
 import { z } from 'zod';
 
 export const reportRouter = router({
   // Get all scheduled reports (admin only)
-  getAllReports: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
+  getAllReports: adminProcedure.query(async () => {
     const scheduler = getReportScheduler();
     if (!scheduler) {
       return [];
@@ -22,12 +19,9 @@ export const reportRouter = router({
   }),
 
   // Get specific report (admin only)
-  getReport: protectedProcedure
+  getReport: adminProcedure
     .input(z.object({ reportId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
+    .query(async ({ input }) => {
       const scheduler = getReportScheduler();
       if (!scheduler) {
         return null;
@@ -36,7 +30,7 @@ export const reportRouter = router({
     }),
 
   // Create new scheduled report (admin only)
-  createReport: protectedProcedure
+  createReport: adminProcedure
     .input(
       z.object({
         name: z.string(),
@@ -47,11 +41,7 @@ export const reportRouter = router({
         includeAttachments: z.boolean().optional(),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .mutation(async ({ input }) => {
       const emailService = getEmailService();
       const scheduler = getReportScheduler() || initializeReportScheduler(emailService);
 
@@ -72,18 +62,21 @@ export const reportRouter = router({
     }),
 
   // Update scheduled report (admin only)
-  updateReport: protectedProcedure
+  updateReport: adminProcedure
     .input(
       z.object({
         reportId: z.string(),
-        updates: z.record(z.any()),
+        updates: z.object({
+          name: z.string().optional(),
+          templateId: z.string().optional(),
+          frequency: z.enum(['daily', 'weekly', 'monthly', 'custom']).optional(),
+          recipients: z.array(z.string().email()).optional(),
+          enabled: z.boolean().optional(),
+          includeAttachments: z.boolean().optional(),
+        }),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .mutation(async ({ input }) => {
       const scheduler = getReportScheduler();
       if (!scheduler) {
         throw new Error('Report scheduler not initialized');
@@ -93,13 +86,9 @@ export const reportRouter = router({
     }),
 
   // Delete scheduled report (admin only)
-  deleteReport: protectedProcedure
+  deleteReport: adminProcedure
     .input(z.object({ reportId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .mutation(async ({ input }) => {
       const scheduler = getReportScheduler();
       if (!scheduler) {
         throw new Error('Report scheduler not initialized');
@@ -109,13 +98,9 @@ export const reportRouter = router({
     }),
 
   // Trigger report immediately (admin only)
-  triggerReportNow: protectedProcedure
+  triggerReportNow: adminProcedure
     .input(z.object({ reportId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.user.role !== 'admin') {
-        throw new Error('Unauthorized');
-      }
-
+    .mutation(async ({ input }) => {
       const scheduler = getReportScheduler();
       if (!scheduler) {
         throw new Error('Report scheduler not initialized');
@@ -126,10 +111,7 @@ export const reportRouter = router({
     }),
 
   // Get schedule status (admin only)
-  getScheduleStatus: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
+  getScheduleStatus: adminProcedure.query(async () => {
 
     const scheduler = getReportScheduler();
     if (!scheduler) {
@@ -140,20 +122,14 @@ export const reportRouter = router({
   }),
 
   // Get available email templates
-  getEmailTemplates: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
+  getEmailTemplates: adminProcedure.query(async () => {
 
     const emailService = getEmailService();
     return emailService.getAllTemplates();
   }),
 
   // Test email connection (admin only)
-  testEmailConnection: protectedProcedure.mutation(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
+  testEmailConnection: adminProcedure.mutation(async () => {
 
     const emailService = getEmailService();
     const success = await emailService.testConnection();
@@ -161,23 +137,22 @@ export const reportRouter = router({
   }),
 
   // Get email queue status (admin only)
-  getEmailQueueStatus: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
+  getEmailQueueStatus: adminProcedure.query(async () => {
 
     const emailService = getEmailService();
     return {
       queueSize: emailService.getQueueSize(),
-      queuedEmails: emailService.getQueuedEmails(),
+      // Minimize exposure: recipients/subjects only, no email bodies.
+      queuedEmails: emailService.getQueuedEmails().map((q) => ({
+        to: q.options.to,
+        subject: q.options.subject,
+        retries: q.retries,
+      })),
     };
   }),
 
   // Retry failed emails (admin only)
-  retryFailedEmails: protectedProcedure.mutation(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') {
-      throw new Error('Unauthorized');
-    }
+  retryFailedEmails: adminProcedure.mutation(async () => {
 
     const emailService = getEmailService();
     const retried = await emailService.retryFailedEmails();

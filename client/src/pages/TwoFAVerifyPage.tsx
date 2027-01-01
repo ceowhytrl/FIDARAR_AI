@@ -15,7 +15,8 @@ export default function TwoFAVerifyPage() {
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const verify2FAMutation = trpc.twoFA.verify2FA.useMutation();
+  const verifyCodeMutation = trpc.twoFA.verifyCode.useMutation();
+  const verifyBackupCodeMutation = trpc.twoFA.verifyBackupCode.useMutation();
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,10 +31,9 @@ export default function TwoFAVerifyPage() {
     try {
       setLoading(true);
 
-      const result = await verify2FAMutation.mutateAsync({
-        code: code.trim(),
-        isBackupCode: useBackupCode,
-      });
+      const result = useBackupCode
+        ? await verifyBackupCodeMutation.mutateAsync({ code: code.trim() })
+        : await verifyCodeMutation.mutateAsync({ code: code.trim() });
 
       if (result.success) {
         setSuccess(true);
@@ -41,10 +41,10 @@ export default function TwoFAVerifyPage() {
           navigate("/dashboard", { replace: true });
         }, 1500);
       } else {
-        setError(result.message || "Invalid code. Please try again.");
+        setError("Invalid code. Please try again.");
       }
-    } catch (err: any) {
-      setError(err.message || "Verification failed. Please try again.");
+    } catch {
+      setError("Verification failed. Please check the code and try again.");
     } finally {
       setLoading(false);
     }

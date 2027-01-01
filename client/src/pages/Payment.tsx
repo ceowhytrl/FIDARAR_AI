@@ -1,233 +1,348 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Check, X, Download, CreditCard, History, Settings, AlertCircle, Loader } from "lucide-react";
+import { Check, History, Settings, AlertCircle, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { useLanguage } from "@/contexts/LanguageContext";
 
+/**
+ * Plans, subscription and history all come from the server
+ * (sslcommerzPayment router). Prices are only ever the server plan prices.
+ * If no plans come back, payment is honestly shown as not enabled yet.
+ */
 export function Payment() {
-  const [selectedPlan, setSelectedPlan] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { t, lang } = useLanguage();
+  const [payingPlanId, setPayingPlanId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const utils = trpc.useUtils();
 
-  const { data: plansData } = trpc.sslcommerzPayment.getPlans.useQuery();
-  const { data: subscriptionData } = trpc.sslcommerzPayment.getSubscription.useQuery();
-  const { data: historyData } = trpc.sslcommerzPayment.getTransactionHistory.useQuery();
-  const createPaymentMutation = trpc.sslcommerzPayment.createPaymentRequest.useMutation();
+  const plansQuery = trpc.sslcommerzPayment.getPlans.useQuery(undefined, { retry: false });
+  const subscriptionQuery = trpc.sslcommerzPayment.getSubscription.useQuery(undefined, { retry: false });
+  const historyQuery = trpc.sslcommerzPayment.getTransactionHistory.useQuery(undefined, { retry: false });
+
+  const notEnabledMessage = t(
+    "Payments are not enabled yet. Plans will appear here once payment is set up.",
+    "পেমেন্ট এখনো চালু হয়নি। পেমেন্ট সেটআপ হলে প্ল্যানগুলো এখানে দেখা যাবে।"
+  );
+
+  const createPaymentMutation = trpc.sslcommerzPayment.createPaymentRequest.useMutation({
+    onSuccess: (data) => {
+      if (data.paymentUrl) {
+        window.location.href = data.paymentUrl;
+      } else {
+        setPayingPlanId(null);
+        setError(notEnabledMessage);
+      }
+    },
+    onError: () => {
+      setPayingPlanId(null);
+      setError(
+        t(
+          "The payment could not be started. Payments may not be enabled yet — please try again later.",
+          "পেমেন্ট শুরু করা যায়নি। পেমেন্ট এখনো চালু নাও হতে পারে — পরে আবার চেষ্টা করুন।"
+        )
+      );
+    },
+  });
+
+  const cancelMutation = trpc.sslcommerzPayment.cancelSubscription.useMutation({
+    onSuccess: async () => {
+      setConfirmingCancel(false);
+      await utils.sslcommerzPayment.getSubscription.invalidate();
+      toast.success(t("Your subscription has been cancelled.", "আপনার সাবস্ক্রিপশন বাতিল করা হয়েছে।"));
+    },
+    onError: () => {
+      toast.error(
+        t(
+          "The subscription could not be cancelled. It may already be inactive.",
+          "সাবস্ক্রিপশন বাতিল করা যায়নি। এটি হয়তো আগেই নিষ্ক্রিয় আছে।"
+        )
+      );
+    },
+  });
 
   const handleUpgrade = (planId: number) => {
-    setLoading(true);
     setError(null);
-    createPaymentMutation.mutate(
-      { planId },
-      {
-        onSuccess: (data) => {
-          if (data.paymentData) {
-            const form = document.createElement("form");
-            form.method = "POST";
-            form.action = data.paymentUrl;
-            Object.entries(data.paymentData).forEach(([key, value]) => {
-              const input = document.createElement("input");
-              input.type = "hidden";
-              input.name = key;
-              input.value = String(value);
-              form.appendChild(input);
-            });
-            document.body.appendChild(form);
-            form.submit();
-          }
-        },
-        onError: (err) => {
-          setError(err.message || "পেমেন্ট অনুরোধ ব্যর্থ হয়েছে");
-          setLoading(false);
-        },
-      }
-    );
+    setPayingPlanId(planId);
+    createPaymentMutation.mutate({ planId });
   };
 
-  const plans = plansData?.plans || [];
-  const subscription = subscriptionData?.subscription;
-  const paymentHistory = historyData?.transactions || [];
+  const plans = plansQuery.data?.plans ?? [];
+  const paymentConfigured = plansQuery.data?.paymentConfigured === true;
+  const subscription = subscriptionQuery.data?.subscription;
+  const subscriptionPlan =
+    subscription && "plan" in subscription ? String(subscription.plan) : null;
+  const hasActivePaidSubscription =
+    !!subscription && subscription.status === "active" && !!subscriptionPlan && subscriptionPlan !== "free";
+  const paymentHistory = historyQuery.data?.transactions ?? [];
+  const dateLocale = lang === "bn" ? "bn-BD" : "en-US";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-6 max-w-6xl mx-auto">
+      <div>
+        <h1 className="text-3xl font-bold">{t("Plans and payment", "প্ল্যান ও পেমেন্ট")}</h1>
+        <p className="text-muted-foreground mt-1">FIDARAR AI — {t("by WHYTRL", "WHYTRL-এর তৈরি")}</p>
+      </div>
+
       <Tabs defaultValue="plans" className="w-full">
         <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="plans">প্ল্যান</TabsTrigger>
-          <TabsTrigger value="history">ইতিহাস</TabsTrigger>
-          <TabsTrigger value="settings">সেটিংস</TabsTrigger>
+          <TabsTrigger value="plans">{t("Plans", "প্ল্যান")}</TabsTrigger>
+          <TabsTrigger value="history">{t("History", "ইতিহাস")}</TabsTrigger>
+          <TabsTrigger value="settings">{t("Settings", "সেটিংস")}</TabsTrigger>
         </TabsList>
 
-        {/* Pricing Plans Tab */}
         <TabsContent value="plans" className="space-y-6">
-          {/* Current Subscription */}
           {subscription && subscription.status === "active" && (
-            <Card className="border-2 border-green-200 bg-green-50">
+            <Card className="border-2 border-green-200 bg-green-50 dark:bg-green-950/30 dark:border-green-800">
               <CardHeader>
-                <CardTitle className="text-green-900">বর্তমান সাবস্ক্রিপশন</CardTitle>
+                <CardTitle className="text-green-900 dark:text-green-200">{t("Current subscription", "বর্তমান সাবস্ক্রিপশন")}</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
-                    <p className="text-sm text-muted-foreground">প্ল্যান</p>
-                    <p className="font-bold text-lg capitalize">{(subscription as any).plan || subscription.status}</p>
+                    <p className="text-sm text-muted-foreground">{t("Plan", "প্ল্যান")}</p>
+                    <p className="font-bold text-lg capitalize">{subscriptionPlan ?? subscription.status}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-muted-foreground">স্থিতি</p>
-                    <Badge className="bg-green-600">সক্রিয়</Badge>
+                    <p className="text-sm text-muted-foreground">{t("Status", "অবস্থা")}</p>
+                    <Badge className="bg-green-600">{t("Active", "সক্রিয়")}</Badge>
                   </div>
                   <div>
-                    <p className="text-sm text-muted-foreground">শেষ হওয়ার তারিখ</p>
-                    <p className="font-bold">{subscription.endDate ? new Date(subscription.endDate).toLocaleDateString("bn-BD") : "চিরস্থায়ী"}</p>
+                    <p className="text-sm text-muted-foreground">{t("Ends on", "শেষ হওয়ার তারিখ")}</p>
+                    <p className="font-bold">
+                      {"endDate" in subscription && subscription.endDate
+                        ? new Date(subscription.endDate).toLocaleDateString(dateLocale)
+                        : "—"}
+                    </p>
                   </div>
                 </div>
               </CardContent>
             </Card>
           )}
 
-          {/* Error Message */}
           {error && (
-            <Card className="border-2 border-red-200 bg-red-50">
+            <Card className="border-2 border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-800">
               <CardContent className="pt-6 flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-red-600" />
-                <p className="text-red-900">{error}</p>
+                <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+                <p className="text-red-900 dark:text-red-200">{error}</p>
               </CardContent>
             </Card>
           )}
 
-          {/* Pricing Cards */}
-          <div className="grid md:grid-cols-3 gap-6">
-            {plans.map((plan: any) => (
-              <Card
-                key={plan.id}
-                className={`relative transition-all ${
-                  plan.slug === "premium" ? "border-2 border-purple-500 shadow-lg" : ""
-                }`}
-              >
-                {plan.slug === "premium" && (
-                  <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
-                    <Badge className="bg-purple-600">জনপ্রিয়</Badge>
-                  </div>
-                )}
-
-                <CardHeader>
-                  <CardTitle className="capitalize">{plan.name}</CardTitle>
-                  <CardDescription>{plan.description}</CardDescription>
-                  <div className="mt-4">
-                    <span className="text-4xl font-bold">৳{plan.price}</span>
-                    <span className="text-muted-foreground ml-2">/{plan.billingCycle === "monthly" ? "মাস" : "বছর"}</span>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-6">
-                  {/* Features List */}
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Check className="w-5 h-5 text-green-600" />
-                      <span className="text-sm">
-                        ভিডিও: {plan.videoDuration}s {plan.videoQuality}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Check className="w-5 h-5 text-green-600" />
-                      <span className="text-sm">
-                        {plan.videoLimit > 0 ? `${plan.videoLimit} ভিডিও/দিন` : "সীমাহীন ভিডিও"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Check className="w-5 h-5 text-green-600" />
-                      <span className="text-sm">
-                        {plan.imageLimit > 0 ? `${plan.imageLimit} ছবি/দিন` : "সীমাহীন ছবি"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Action Button */}
-                  {(subscription as any)?.plan === plan.slug ? (
-                    <Button variant="outline" disabled className="w-full">
-                      বর্তমান প্ল্যান
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => handleUpgrade(plan.id)}
-                      disabled={loading}
-                      className="w-full"
-                    >
-                      {loading ? (
-                        <>
-                          <Loader className="w-4 h-4 mr-2 animate-spin" />
-                          প্রক্রিয়াকরণ...
-                        </>
-                      ) : (
-                        "আপগ্রেড করুন"
-                      )}
-                    </Button>
+          {plansQuery.isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+              <Loader2 className="w-6 h-6 animate-spin" />
+              {t("Loading plans...", "প্ল্যান লোড হচ্ছে...")}
+            </div>
+          ) : plansQuery.isError || plans.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center space-y-2">
+                <AlertCircle className="w-10 h-10 mx-auto text-muted-foreground" />
+                <p className="font-medium">{notEnabledMessage}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    "You can keep using FIDARAR AI in the meantime.",
+                    "এর মধ্যে আপনি FIDARAR AI ব্যবহার চালিয়ে যেতে পারেন।"
                   )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {!paymentConfigured && (
+                <Card className="border-2 border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800">
+                  <CardContent className="pt-6 flex items-center gap-2">
+                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                    <p className="text-amber-900 dark:text-amber-200">{notEnabledMessage}</p>
+                  </CardContent>
+                </Card>
+              )}
+            <div className="grid md:grid-cols-3 gap-6">
+              {plans.map((plan) => (
+                <Card key={plan.id} className="relative transition-all">
+                  <CardHeader>
+                    <CardTitle className="capitalize">{plan.name}</CardTitle>
+                    {plan.description && <CardDescription>{plan.description}</CardDescription>}
+                    <div className="mt-4">
+                      <span className="text-4xl font-bold">
+                        {plan.currency} {plan.price}
+                      </span>
+                      <span className="text-muted-foreground ml-2">
+                        /{plan.billingCycle === "monthly" ? t("month", "মাস") : t("year", "বছর")}
+                      </span>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <div className="space-y-3">
+                      {(plan.features ?? []).map((feature) => (
+                        <div key={feature} className="flex items-center gap-2">
+                          <Check className="w-5 h-5 text-green-600 shrink-0" />
+                          <span className="text-sm">{feature}</span>
+                        </div>
+                      ))}
+                      {plan.videoLimit != null && plan.videoLimit > 0 && (
+                        <div className="flex items-center gap-2">
+                          <Check className="w-5 h-5 text-green-600 shrink-0" />
+                          <span className="text-sm">
+                            {t(`${plan.videoLimit} videos per day`, `প্রতিদিন ${plan.videoLimit}টি ভিডিও`)}
+                            {plan.videoDuration ? ` · ${plan.videoDuration}s` : ""}
+                            {plan.videoQuality ? ` · ${plan.videoQuality}` : ""}
+                          </span>
+                        </div>
+                      )}
+                      {plan.imageLimit != null && plan.imageLimit > 0 && (
+                        <div className="flex items-center gap-2">
+                          <Check className="w-5 h-5 text-green-600 shrink-0" />
+                          <span className="text-sm">
+                            {t(`${plan.imageLimit} images per day`, `প্রতিদিন ${plan.imageLimit}টি ছবি`)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {subscriptionPlan === plan.slug ? (
+                      <Button variant="outline" disabled className="w-full">
+                        {t("Current plan", "বর্তমান প্ল্যান")}
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={() => handleUpgrade(plan.id)}
+                        disabled={payingPlanId !== null || !paymentConfigured}
+                        className="w-full"
+                      >
+                        {!paymentConfigured ? (
+                          t("Payments not enabled yet", "পেমেন্ট এখনো চালু হয়নি")
+                        ) : payingPlanId === plan.id ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            {t("Processing...", "প্রক্রিয়াকরণ হচ্ছে...")}
+                          </>
+                        ) : (
+                          t("Choose this plan", "এই প্ল্যানটি নিন")
+                        )}
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            </>
+          )}
         </TabsContent>
 
-        {/* Payment History Tab */}
         <TabsContent value="history" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <History className="w-5 h-5" />
-                পেমেন্ট ইতিহাস
+                {t("Payment history", "পেমেন্টের ইতিহাস")}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {paymentHistory && paymentHistory.length > 0 ? (
+              {historyQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  {t("Loading...", "লোড হচ্ছে...")}
+                </div>
+              ) : historyQuery.isError ? (
+                <p className="text-muted-foreground text-center py-8">{notEnabledMessage}</p>
+              ) : paymentHistory.length > 0 ? (
                 <div className="space-y-3">
-                  {paymentHistory.map((txn: any) => (
-                    <div
-                      key={txn.id}
-                      className="flex items-center justify-between p-4 border rounded-lg"
-                    >
+                  {paymentHistory.map((txn) => (
+                    <div key={txn.id} className="flex items-center justify-between p-4 border rounded-lg">
                       <div>
-                        <p className="font-semibold capitalize">{txn.plan} প্ল্যান</p>
+                        <p className="font-semibold capitalize">
+                          {txn.plan} {t("plan", "প্ল্যান")}
+                        </p>
                         <p className="text-sm text-muted-foreground">
-                          {new Date(txn.createdAt).toLocaleDateString("bn-BD")}
+                          {new Date(txn.createdAt).toLocaleDateString(dateLocale)}
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold">৳{txn.amount}</p>
-                        <Badge
-                          variant={txn.status === "completed" ? "default" : "secondary"}
-                        >
-                          {txn.status === "completed" ? "সফল" : txn.status === "pending" ? "অপেক্ষমাণ" : "ব্যর্থ"}
+                        <p className="font-bold">
+                          {txn.currency} {txn.amount}
+                        </p>
+                        <Badge variant={txn.status === "completed" ? "default" : "secondary"}>
+                          {txn.status === "completed"
+                            ? t("Completed", "সম্পন্ন")
+                            : txn.status === "pending"
+                              ? t("Pending", "অপেক্ষমাণ")
+                              : txn.status === "cancelled"
+                                ? t("Cancelled", "বাতিল")
+                                : t("Failed", "ব্যর্থ")}
                         </Badge>
                       </div>
                     </div>
                   ))}
+                  <Button asChild variant="outline" className="w-full">
+                    <Link href="/payment/history">{t("See full history", "পুরো ইতিহাস দেখুন")}</Link>
+                  </Button>
                 </div>
               ) : (
-                <p className="text-muted-foreground text-center py-8">কোনো পেমেন্ট ইতিহাস নেই</p>
+                <p className="text-muted-foreground text-center py-8">
+                  {t("No payment history yet.", "এখনো কোনো পেমেন্টের ইতিহাস নেই।")}
+                </p>
               )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Settings Tab */}
         <TabsContent value="settings" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Settings className="w-5 h-5" />
-                পেমেন্ট সেটিংস
+                {t("Subscription settings", "সাবস্ক্রিপশন সেটিংস")}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="border-t pt-4">
-                <h3 className="font-semibold mb-3">সাবস্ক্রিপশন ম্যানেজমেন্ট</h3>
-                <p className="text-sm text-muted-foreground mb-3">আপনার সাবস্ক্রিপশন যেকোনো সময় বাতিল করতে পারেন।</p>
-                <Button variant="destructive" className="w-full">
-                  সাবস্ক্রিপশন বাতিল করুন
-                </Button>
-              </div>
+              {hasActivePaidSubscription ? (
+                confirmingCancel ? (
+                  <div className="space-y-3">
+                    <p className="text-sm">
+                      {t(
+                        "Are you sure you want to cancel your subscription?",
+                        "আপনি কি নিশ্চিত যে সাবস্ক্রিপশন বাতিল করতে চান?"
+                      )}
+                    </p>
+                    <div className="flex gap-3">
+                      <Button
+                        variant="destructive"
+                        disabled={cancelMutation.isPending}
+                        onClick={() => cancelMutation.mutate()}
+                      >
+                        {cancelMutation.isPending
+                          ? t("Cancelling...", "বাতিল হচ্ছে...")
+                          : t("Yes, cancel subscription", "হ্যাঁ, সাবস্ক্রিপশন বাতিল করুন")}
+                      </Button>
+                      <Button variant="outline" onClick={() => setConfirmingCancel(false)}>
+                        {t("Keep subscription", "সাবস্ক্রিপশন রাখুন")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                      {t("You can cancel your subscription at any time.", "আপনি যেকোনো সময় সাবস্ক্রিপশন বাতিল করতে পারেন।")}
+                    </p>
+                    <Button variant="destructive" className="w-full" onClick={() => setConfirmingCancel(true)}>
+                      {t("Cancel subscription", "সাবস্ক্রিপশন বাতিল করুন")}
+                    </Button>
+                  </div>
+                )
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    "You do not have an active paid subscription to cancel.",
+                    "বাতিল করার মতো কোনো সক্রিয় পেইড সাবস্ক্রিপশন আপনার নেই।"
+                  )}
+                </p>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -235,3 +350,5 @@ export function Payment() {
     </div>
   );
 }
+
+export default Payment;

@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Check, AlertCircle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 interface StripePaymentUIProps {
   title?: string;
@@ -19,7 +19,6 @@ export function StripePaymentUI({
 }: StripePaymentUIProps) {
   const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const { toast } = useToast();
 
   const productsQuery = trpc.stripe.getProducts.useQuery();
   const createCheckoutMutation = trpc.stripe.createCheckoutSession.useMutation();
@@ -28,8 +27,8 @@ export function StripePaymentUI({
   const handleCheckout = async (priceId: string, isSubscription: boolean = false) => {
     try {
       setIsLoading(true);
-      const successUrl = `${window.location.origin}/payment-success`;
-      const cancelUrl = `${window.location.origin}/payment-cancelled`;
+      const successUrl = `${window.location.origin}/payment/success`;
+      const cancelUrl = `${window.location.origin}/payment/failed`;
 
       if (isSubscription) {
         const result = await createSubscriptionMutation.mutateAsync({
@@ -40,10 +39,7 @@ export function StripePaymentUI({
 
         if (result.url) {
           window.open(result.url, "_blank");
-          toast({
-            title: "Redirecting to Stripe",
-            description: "Opening checkout in a new tab...",
-          });
+          toast("Redirecting to Stripe", { description: "Opening checkout in a new tab..." });
         }
       } else {
         const result = await createCheckoutMutation.mutateAsync({
@@ -55,18 +51,11 @@ export function StripePaymentUI({
 
         if (result.url) {
           window.open(result.url, "_blank");
-          toast({
-            title: "Redirecting to Stripe",
-            description: "Opening checkout in a new tab...",
-          });
+          toast("Redirecting to Stripe", { description: "Opening checkout in a new tab..." });
         }
       }
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to create checkout session",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: "Payments may not be enabled yet. Please try again later." });
     } finally {
       setIsLoading(false);
     }
@@ -99,7 +88,7 @@ export function StripePaymentUI({
         <CardContent>
           <div className="flex items-center gap-2 text-red-600">
             <AlertCircle className="h-5 w-5" />
-            <p>Failed to load products. Please try again later.</p>
+            <p>Payments are not available right now. They may not be enabled yet.</p>
           </div>
         </CardContent>
       </Card>
@@ -107,6 +96,22 @@ export function StripePaymentUI({
   }
 
   const { products = [], prices = [] } = productsQuery.data || {};
+
+  if (products.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-gray-600">
+            No paid plans are available right now. Payments may not be enabled yet.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">

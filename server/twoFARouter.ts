@@ -7,7 +7,8 @@ import { router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import { getDb } from "./db";
 import { user2FASettings, twoFAAttempts } from "../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import {
   generateTOTPSecret,
   verifyTOTPCode,
@@ -16,11 +17,23 @@ import {
   decryptBackupCodes,
 } from "./twoFAService";
 
+async function requireDb() {
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Database is not configured",
+    });
+  }
+  return db;
+}
+
 export const twoFARouter = router({
   /**
    * Get current 2FA settings
    */
   getSettings: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     try {
       const settings = await db.query.user2FASettings.findFirst({
         where: eq(user2FASettings.userId, ctx.user.id),
@@ -33,7 +46,8 @@ export const twoFARouter = router({
       };
     } catch (error) {
       console.error("Error getting 2FA settings:", error);
-      throw new Error("Failed to get 2FA settings");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
     }
   }),
 
@@ -42,7 +56,7 @@ export const twoFARouter = router({
    */
   generateSecret: protectedProcedure.query(async ({ ctx }) => {
     try {
-      const secret = await generateTOTPSecret(ctx.user.email || "user@bayojidai.com");
+      const secret = await generateTOTPSecret(ctx.user.email || "user@example.com");
 
       return {
         secret: secret.secret,
@@ -51,7 +65,8 @@ export const twoFARouter = router({
       };
     } catch (error) {
       console.error("Error generating TOTP secret:", error);
-      throw new Error("Failed to generate 2FA secret");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
     }
   }),
 
@@ -61,18 +76,19 @@ export const twoFARouter = router({
   setupTOTP: protectedProcedure
     .input(
       z.object({
-        secret: z.string(),
-        code: z.string(),
-        backupCodes: z.array(z.string()),
+        secret: z.string().min(16).max(128),
+        code: z.string().regex(/^\d{6}$/),
+        backupCodes: z.array(z.string().min(6).max(32)).max(20),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         // Verify the TOTP code
         const verification = verifyTOTPCode(input.secret, input.code);
 
         if (!verification.isValid) {
-          throw new Error("Invalid 2FA code");
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid 2FA code" });
         }
 
         // Encrypt backup codes
@@ -105,7 +121,8 @@ export const twoFARouter = router({
         };
       } catch (error) {
         console.error("Error setting up 2FA:", error);
-        throw new Error("Failed to setup 2FA");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
       }
     }),
 
@@ -119,13 +136,14 @@ export const twoFARouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const settings = await db.query.user2FASettings.findFirst({
           where: eq(user2FASettings.userId, ctx.user.id),
         });
 
         if (!settings || !settings.isEnabled) {
-          throw new Error("2FA not enabled");
+          throw new TRPCError({ code: "BAD_REQUEST", message: "2FA not enabled" });
         }
 
         if (settings.method === "totp" && settings.secret) {
@@ -136,23 +154,23 @@ export const twoFARouter = router({
             await db.insert(twoFAAttempts).values({
               userId: ctx.user.id,
               method: "totp",
-              code: input.code,
+              code: "******", // never store the attempted code itself
               isValid: false,
-              ipAddress: ctx.ipAddress,
-              userAgent: ctx.userAgent,
+              ipAddress: ctx.req.ip,
+              userAgent: ctx.req.headers["user-agent"],
             });
 
-            throw new Error("Invalid 2FA code");
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid 2FA code" });
           }
 
           // Log successful attempt
           await db.insert(twoFAAttempts).values({
             userId: ctx.user.id,
             method: "totp",
-            code: input.code,
+            code: "******", // never store the attempted code itself
             isValid: true,
-            ipAddress: ctx.ipAddress,
-            userAgent: ctx.userAgent,
+            ipAddress: ctx.req.ip,
+            userAgent: ctx.req.headers["user-agent"],
           });
 
           return {
@@ -161,10 +179,11 @@ export const twoFARouter = router({
           };
         }
 
-        throw new Error("Unsupported 2FA method");
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Unsupported 2FA method" });
       } catch (error) {
         console.error("Error verifying 2FA code:", error);
-        throw new Error("Failed to verify 2FA code");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
       }
     }),
 
@@ -178,27 +197,28 @@ export const twoFARouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const settings = await db.query.user2FASettings.findFirst({
           where: eq(user2FASettings.userId, ctx.user.id),
         });
 
         if (!settings || !settings.isEnabled) {
-          throw new Error("2FA not enabled");
+          throw new TRPCError({ code: "BAD_REQUEST", message: "2FA not enabled" });
         }
 
         const backupCodes = decryptBackupCodes(JSON.stringify(settings.backupCodes));
         const result = verifyBackupCode(backupCodes, input.code);
 
         if (!result.isValid) {
-          throw new Error("Invalid backup code");
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid backup code" });
         }
 
         // Update backup codes
         await db
           .update(user2FASettings)
           .set({
-            backupCodes: result.remainingCodes as any,
+            backupCodes: result.remainingCodes,
           })
           .where(eq(user2FASettings.userId, ctx.user.id));
 
@@ -209,15 +229,41 @@ export const twoFARouter = router({
         };
       } catch (error) {
         console.error("Error verifying backup code:", error);
-        throw new Error("Failed to verify backup code");
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
       }
     }),
 
   /**
    * Disable 2FA
    */
-  disable: protectedProcedure.mutation(async ({ ctx }) => {
+  disable: protectedProcedure
+    .input(z.object({ code: z.string().optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
     try {
+      const settings = await db.query.user2FASettings.findFirst({
+        where: eq(user2FASettings.userId, ctx.user.id),
+      });
+      if (settings?.isEnabled) {
+        // Disabling 2FA requires proving possession of a current code,
+        // so a hijacked session alone cannot turn it off.
+        const code = input?.code;
+        const totpOk =
+          !!code && !!settings.secret && verifyTOTPCode(settings.secret, code).isValid;
+        const backupOk =
+          !!code &&
+          verifyBackupCode(
+            decryptBackupCodes(JSON.stringify(settings.backupCodes ?? [])),
+            code
+          ).isValid;
+        if (!totpOk && !backupOk) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "A valid 2FA code is required to disable 2FA",
+          });
+        }
+      }
       await db
         .update(user2FASettings)
         .set({
@@ -231,7 +277,8 @@ export const twoFARouter = router({
       };
     } catch (error) {
       console.error("Error disabling 2FA:", error);
-      throw new Error("Failed to disable 2FA");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
     }
   }),
 
@@ -239,17 +286,20 @@ export const twoFARouter = router({
    * Get 2FA attempt history
    */
   getAttemptHistory: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     try {
       const attempts = await db.query.twoFAAttempts.findMany({
         where: eq(twoFAAttempts.userId, ctx.user.id),
         limit: 50,
-        orderBy: (table) => [table.attemptedAt],
+        orderBy: desc(twoFAAttempts.attemptedAt),
       });
 
-      return attempts;
+      // Never return attempted code values to the client.
+      return attempts.map(({ code: _code, ...rest }) => rest);
     } catch (error) {
       console.error("Error getting 2FA attempt history:", error);
-      throw new Error("Failed to get 2FA attempt history");
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "2FA operation failed. Please try again." });
     }
   }),
 });

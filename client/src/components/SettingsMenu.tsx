@@ -1,115 +1,148 @@
 import React, { useState } from "react";
-import { 
-  Menu, X, Clock, BookOpen, Mail, Lock, Globe, Zap, Link2, 
-  Settings, User, Globe as LanguageIcon, Moon, Trash2, LogOut,
-  Upload, Share2, Download
+import {
+  Menu,
+  X,
+  MessageSquare,
+  LayoutDashboard,
+  User,
+  CreditCard,
+  Bell,
+  Users,
+  Trophy,
+  Moon,
+  Sun,
+  LogOut,
+  LogIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 
-interface SettingsMenuProps {
-  onPublishApp?: () => void;
-  onPublishWebsite?: () => void;
-}
-
-export const SettingsMenu: React.FC<SettingsMenuProps> = ({
-  onPublishApp,
-  onPublishWebsite,
-}) => {
+/**
+ * Settings / navigation menu. Every item goes to a real route —
+ * no dead links, no "coming soon" alerts.
+ */
+export const SettingsMenu: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [, navigate] = useLocation();
-  const { logout } = useAuth();
+  const { isAuthenticated, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
 
-  const menuItems = [
-    { icon: Upload, label: "Publish App", action: onPublishApp, highlight: true },
-    { icon: Share2, label: "Publish Website", action: onPublishWebsite, highlight: true },
-    { divider: true },
-    { icon: Clock, label: "Scheduled tasks", action: () => navigate("/scheduled-tasks") },
-    { icon: BookOpen, label: "Knowledge", action: () => navigate("/knowledge") },
-    { icon: Mail, label: "Your Mail", action: () => navigate("/mail") },
-    { icon: Lock, label: "Data controls", action: () => navigate("/data-controls") },
-    { icon: Globe, label: "Cloud Browser", action: () => navigate("/cloud-browser") },
-    { icon: Zap, label: "Skills", action: () => navigate("/skills") },
-    { icon: Link2, label: "Connectors", action: () => navigate("/connectors") },
-    { icon: Settings, label: "Integrations", action: () => navigate("/integrations") },
-    { divider: true },
-    { icon: User, label: "Account", action: () => navigate("/account") },
-    { icon: LanguageIcon, label: "Language", action: () => navigate("/language"), subtext: "English" },
-    { icon: Moon, label: "Appearance", action: () => navigate("/appearance") },
-    { divider: true },
-    { icon: Trash2, label: "Clear cache", action: () => {
-      localStorage.clear();
-      sessionStorage.clear();
-      alert("Cache cleared!");
-    }},
-    { icon: LogOut, label: "Logout", action: () => {
-      logout();
-      navigate("/login");
-    }},
+  const go = (path: string) => () => {
+    setIsOpen(false);
+    navigate(path);
+  };
+
+  const items = [
+    { icon: MessageSquare, label: t("Chat", "চ্যাট"), action: go("/chat") },
+    {
+      icon: LayoutDashboard,
+      label: t("Dashboard", "ড্যাশবোর্ড"),
+      action: go("/dashboard"),
+    },
+    {
+      icon: User,
+      label: t("Profile settings", "প্রোফাইল সেটিংস"),
+      action: go("/profile-settings"),
+    },
+    {
+      icon: CreditCard,
+      label: t("Plans & payment", "প্ল্যান ও পেমেন্ট"),
+      action: go("/payment"),
+    },
+    {
+      icon: Bell,
+      label: t("Notifications", "নোটিফিকেশন"),
+      action: go("/notifications"),
+    },
+    {
+      icon: Users,
+      label: t("Community", "কমিউনিটি"),
+      action: go("/community"),
+    },
+    {
+      icon: Trophy,
+      label: t("Challenges", "চ্যালেঞ্জ"),
+      action: go("/challenges"),
+    },
+    {
+      icon: theme === "dark" ? Sun : Moon,
+      label:
+        theme === "dark"
+          ? t("Light mode", "লাইট মোড")
+          : t("Dark mode", "ডার্ক মোড"),
+      action: () => {
+        toggleTheme?.();
+        setIsOpen(false);
+      },
+    },
   ];
 
   return (
     <div className="relative">
-      {/* Menu Button */}
       <Button
         variant="ghost"
         size="icon"
         onClick={() => setIsOpen(!isOpen)}
-        className="text-gray-300 hover:text-white hover:bg-slate-700/50"
+        aria-label={t("Menu", "মেনু")}
+        className="min-h-11 min-w-11"
       >
-        {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+        {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
       </Button>
 
-      {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-64 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-50 overflow-hidden">
-          <div className="max-h-96 overflow-y-auto">
-            {menuItems.map((item, index) => {
-              if (item.divider) {
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setIsOpen(false)}
+          />
+          <div className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl">
+            <div className="max-h-96 overflow-y-auto py-1">
+              {items.map(item => {
+                const Icon = item.icon;
                 return (
-                  <div key={`divider-${index}`} className="border-t border-slate-700" />
+                  <button
+                    key={item.label}
+                    onClick={item.action}
+                    className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span className="text-sm font-medium">{item.label}</span>
+                  </button>
                 );
-              }
-
-              const Icon = item.icon;
-              const isHighlight = item.highlight;
-
-              return (
+              })}
+              <div className="my-1 border-t border-border" />
+              {isAuthenticated ? (
                 <button
-                  key={index}
-                  onClick={() => {
-                    item.action?.();
+                  onClick={async () => {
                     setIsOpen(false);
+                    await logout();
+                    navigate("/");
                   }}
-                  className={`w-full px-4 py-3 flex items-center gap-3 transition-colors ${
-                    isHighlight
-                      ? "bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-semibold"
-                      : "text-gray-300 hover:bg-slate-700/50 hover:text-white"
-                  }`}
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
-                  <Icon className="w-5 h-5 flex-shrink-0" />
-                  <div className="flex-1 text-left">
-                    <div className="text-sm font-medium">{item.label}</div>
-                    {item.subtext && (
-                      <div className={`text-xs ${isHighlight ? "text-blue-100" : "text-gray-500"}`}>
-                        {item.subtext}
-                      </div>
-                    )}
-                  </div>
+                  <LogOut className="h-5 w-5 shrink-0" />
+                  <span className="text-sm font-medium">
+                    {t("Log out", "লগ আউট")}
+                  </span>
                 </button>
-              );
-            })}
+              ) : (
+                <button
+                  onClick={go("/login")}
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                  <LogIn className="h-5 w-5 shrink-0" />
+                  <span className="text-sm font-medium">
+                    {t("Log in", "লগ ইন")}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-
-      {/* Overlay to close menu */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-40"
-          onClick={() => setIsOpen(false)}
-        />
+        </>
       )}
     </div>
   );

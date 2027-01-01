@@ -26,13 +26,13 @@ const workflowInput = z.object({
   triggers: z.array(
     z.object({
       type: z.enum(triggerTypes),
-      config: z.record(z.any()),
+      config: z.record(z.string(), z.any()),
     })
   ),
   actions: z.array(
     z.object({
       type: z.enum(actionTypes),
-      config: z.record(z.any()),
+      config: z.record(z.string(), z.any()),
       condition: z.object({
         field: z.string().optional(),
         operator: z.enum(["equals", "contains", "greater_than", "less_than"]).optional(),
@@ -222,7 +222,7 @@ export const automationRouter = router({
     .input(
       z.object({
         workflowId: z.string(),
-        testData: z.record(z.any()),
+        testData: z.record(z.string(), z.any()),
       })
     )
     .mutation(async ({ ctx, input }) => {

@@ -4,29 +4,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertCircle, Check } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 export function SubscriptionManagement() {
   const subscriptionsQuery = trpc.stripe.getSubscriptions.useQuery();
   const cancelSubscriptionMutation = trpc.stripe.cancelSubscription.useMutation();
   const [cancelingId, setCancelingId] = useState<string | null>(null);
-  const { toast } = useToast();
 
   const handleCancelSubscription = async (subscriptionId: string) => {
     try {
       setCancelingId(subscriptionId);
       await cancelSubscriptionMutation.mutateAsync({ subscriptionId });
-      toast({
-        title: "Subscription Cancelled",
-        description: "Your subscription will end at the end of the billing period.",
-      });
+      toast("Subscription Cancelled", { description: "Your subscription will end at the end of the billing period." });
       subscriptionsQuery.refetch();
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to cancel subscription",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error instanceof Error ? error.message : "Failed to cancel subscription" });
     } finally {
       setCancelingId(null);
     }

@@ -14,7 +14,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth } from "@/_core/hooks/useAuth";
 
 interface SubscriptionInfo {
   planName: string;
@@ -276,10 +276,10 @@ export function CustomerPortal() {
                       <h4 className="font-semibold mb-2">{plan}</h4>
                       <p className="text-sm text-gray-600 mb-4">
                         {plan === "Basic"
-                          ? "$9.99/month"
+                          ? "Price shown on the payment page"
                           : plan === "Pro"
-                            ? "$29.99/month"
-                            : "$99.99/month"}
+                            ? "Price shown on the payment page"
+                            : "Price shown on the payment page"}
                       </p>
                       <Button
                         variant={plan === "Pro" ? "default" : "outline"}

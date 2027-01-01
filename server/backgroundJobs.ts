@@ -7,6 +7,8 @@ export type JobType = 'report_generation' | 'notification_delivery' | 'api_clean
 
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'retrying';
 
+export type JobPriority = 'low' | 'normal' | 'high';
+
 export interface BackgroundJob {
   id: string;
   type: JobType;
@@ -14,6 +16,7 @@ export interface BackgroundJob {
   data: Record<string, unknown>;
   attempts: number;
   maxAttempts: number;
+  priority: JobPriority;
   nextRunAt: Date;
   lastRunAt?: Date;
   lastError?: string;
@@ -53,6 +56,7 @@ export function createJob(
   options?: {
     maxAttempts?: number;
     runAt?: Date;
+    priority?: JobPriority;
   }
 ): BackgroundJob {
   const jobId = `job-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -64,6 +68,7 @@ export function createJob(
     data,
     attempts: 0,
     maxAttempts: options?.maxAttempts || 3,
+    priority: options?.priority || 'normal',
     nextRunAt: options?.runAt || new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -110,9 +115,14 @@ export function getJob(jobId: string): BackgroundJob | undefined {
  */
 export function getPendingJobs(): BackgroundJob[] {
   const now = new Date();
-  return Array.from(jobs.values()).filter(
-    (job) => job.status === 'pending' && job.nextRunAt <= now
-  );
+  const priorityRank: Record<JobPriority, number> = { high: 0, normal: 1, low: 2 };
+  return Array.from(jobs.values())
+    .filter((job) => job.status === 'pending' && job.nextRunAt <= now)
+    .sort(
+      (a, b) =>
+        priorityRank[a.priority] - priorityRank[b.priority] ||
+        a.createdAt.getTime() - b.createdAt.getTime()
+    );
 }
 
 /**
@@ -268,7 +278,7 @@ export function cleanupCompletedJobs(olderThanDays: number = 7): number {
 /**
  * Start background job processor
  */
-export function startJobProcessor(intervalMs: number = 60000): NodeJS.Timer {
+export function startJobProcessor(intervalMs: number = 60000): NodeJS.Timeout {
   console.log(`[Jobs] Starting background job processor (interval: ${intervalMs}ms)`);
 
   return setInterval(async () => {
@@ -283,7 +293,7 @@ export function startJobProcessor(intervalMs: number = 60000): NodeJS.Timer {
 /**
  * Stop background job processor
  */
-export function stopJobProcessor(timer: NodeJS.Timer): void {
+export function stopJobProcessor(timer: NodeJS.Timeout): void {
   clearInterval(timer);
   console.log('[Jobs] Stopped background job processor');
 }

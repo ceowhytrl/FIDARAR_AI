@@ -343,7 +343,7 @@ export const paymentRouter = router({
       z.object({
         gatewayId: z.string(),
         eventType: z.string(),
-        data: z.record(z.any()),
+        data: z.record(z.string(), z.any()),
       })
     )
     .mutation(async ({ ctx, input }) => {

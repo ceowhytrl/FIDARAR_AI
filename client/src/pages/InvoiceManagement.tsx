@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 interface Invoice {
   id: number;
@@ -89,7 +89,6 @@ export function InvoiceManagement() {
   const [dateRange, setDateRange] = useState<"all" | "7d" | "30d" | "90d">("all");
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const { toast } = useToast();
 
   const filteredInvoices = invoices.filter((invoice) => {
     const matchesSearch =
@@ -116,18 +115,12 @@ export function InvoiceManagement() {
   });
 
   const handleDownloadInvoice = (invoice: Invoice) => {
-    toast({
-      title: "Downloading Invoice",
-      description: `Invoice ${invoice.invoiceNumber} is being downloaded...`,
-    });
+    toast("Downloading Invoice", { description: `Invoice ${invoice.invoiceNumber} is being downloaded...` });
     // TODO: Implement PDF download
   };
 
   const handleResendInvoice = (invoice: Invoice) => {
-    toast({
-      title: "Invoice Resent",
-      description: `Invoice ${invoice.invoiceNumber} has been sent to ${invoice.userEmail}`,
-    });
+    toast("Invoice Resent", { description: `Invoice ${invoice.invoiceNumber} has been sent to ${invoice.userEmail}` });
     // TODO: Implement email resend
   };
 
@@ -143,10 +136,7 @@ export function InvoiceManagement() {
           : inv
       )
     );
-    toast({
-      title: "Invoice Updated",
-      description: `Invoice ${invoice.invoiceNumber} marked as paid`,
-    });
+    toast("Invoice Updated", { description: `Invoice ${invoice.invoiceNumber} marked as paid` });
   };
 
   const getStatusColor = (status: string) => {

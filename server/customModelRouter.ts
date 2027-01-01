@@ -22,7 +22,7 @@ const customModelInput = z.object({
   isPublic: z.boolean().default(false),
   tags: z.array(z.string()).max(10),
   documentation: z.string().optional(),
-  parameters: z.record(z.any()).optional(),
+  parameters: z.record(z.string(), z.any()).optional(),
 });
 
 export const customModelRouter = router({

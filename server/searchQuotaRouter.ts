@@ -13,8 +13,8 @@ export const searchQuotaRouter = router({
   searchConversations: protectedProcedure
     .input(
       z.object({
-        query: z.string(),
-        limit: z.number().default(20),
+        query: z.string().min(1).max(200),
+        limit: z.number().int().min(1).max(100).default(20),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -33,7 +33,7 @@ export const searchQuotaRouter = router({
 
   // Get trending topics
   getTrendingTopics: protectedProcedure
-    .input(z.object({ limit: z.number().default(10) }))
+    .input(z.object({ limit: z.number().int().min(1).max(100).default(10) }))
     .query(async ({ input }) => {
       try {
         const topics = await searchQuotaDb.getTrendingTopics(input.limit);
@@ -59,7 +59,7 @@ export const searchQuotaRouter = router({
 
   // Check if quota exceeded
   hasExceededQuota: protectedProcedure
-    .input(z.object({ quotaType: z.string() }))
+    .input(z.object({ quotaType: z.enum(["messages", "api_calls", "exports", "storage", "collaborations"]) }))
     .query(async ({ ctx, input }) => {
       try {
         const exceeded = await searchQuotaDb.hasExceededQuota(ctx.user.id, input.quotaType);
@@ -74,8 +74,8 @@ export const searchQuotaRouter = router({
   incrementQuotaUsage: protectedProcedure
     .input(
       z.object({
-        quotaType: z.string(),
-        amount: z.number().default(1),
+        quotaType: z.enum(["messages", "api_calls", "exports", "storage", "collaborations"]),
+        amount: z.number().int().min(1).max(100000).default(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -119,14 +119,17 @@ export const searchQuotaRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        // Merge with existing preferences so omitted fields are not reset.
+        const existing = await searchQuotaDb.getUserPreferences(ctx.user.id);
         const result = await searchQuotaDb.saveUserPreferences({
           userId: ctx.user.id,
-          theme: input.theme || "auto",
-          language: input.language || "en",
-          fontSize: input.fontSize || "medium",
-          borderRadius: input.borderRadius || "medium",
-          notifications: input.notifications ?? true,
-          emailNotifications: input.emailNotifications ?? true,
+          theme: input.theme || (existing?.theme as "light" | "dark" | "auto") || "auto",
+          language: input.language || existing?.language || "en",
+          fontSize: input.fontSize || existing?.fontSize || "medium",
+          borderRadius: input.borderRadius || existing?.borderRadius || "medium",
+          notifications: input.notifications ?? existing?.notifications ?? true,
+          emailNotifications:
+            input.emailNotifications ?? existing?.emailNotifications ?? true,
         });
         return result;
       } catch (error) {

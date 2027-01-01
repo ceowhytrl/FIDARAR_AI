@@ -1,4 +1,11 @@
 import { router, protectedProcedure } from "./_core/trpc";
+import { TRPCError } from "@trpc/server";
+
+// Enterprise dailyLimit is Infinity; guard the percentage math against NaN.
+function percentUsed(balance: number, dailyLimit: number): number {
+  if (!Number.isFinite(dailyLimit) || dailyLimit <= 0) return 0;
+  return Math.round((1 - balance / dailyLimit) * 100);
+}
 import { z } from "zod";
 import {
   getUserCredits,
@@ -26,7 +33,7 @@ export const creditRouter = router({
       tierName: tierInfo.tier,
       dailyCredits: tierInfo.dailyCredits,
       price: tierInfo.price,
-      percentageUsed: Math.round((1 - credits.balance / credits.dailyLimit) * 100),
+      percentageUsed: percentUsed(credits.balance, credits.dailyLimit),
     };
   }),
 
@@ -93,7 +100,7 @@ export const creditRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Check if user is admin
       if (ctx.user.role !== "admin") {
-        throw new Error("Only admins can add bonus credits");
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only admins can add bonus credits" });
       }
 
       return await addBonusCredits(ctx.user.id, input.amount, input.reason);
@@ -113,8 +120,8 @@ export const creditRouter = router({
       const tierInfo = getTierInfo(tier);
 
       return {
-        tier,
         ...tierInfo,
+        tier,
       };
     }),
 
@@ -167,9 +174,9 @@ export const creditRouter = router({
       tier: credits.tier,
       dailyLimit: credits.dailyLimit,
       currentBalance: credits.balance,
-      usedToday: credits.dailyLimit - credits.balance,
-      percentageUsed: Math.round((1 - credits.balance / credits.dailyLimit) * 100),
-      remainingPercentage: Math.round((credits.balance / credits.dailyLimit) * 100),
+      usedToday: Number.isFinite(credits.dailyLimit) ? credits.dailyLimit - credits.balance : 0,
+      percentageUsed: percentUsed(credits.balance, credits.dailyLimit),
+      remainingPercentage: 100 - percentUsed(credits.balance, credits.dailyLimit),
       status:
         credits.balance === 0
           ? "exhausted"
@@ -186,7 +193,7 @@ export const creditRouter = router({
    */
   getUpgradeRecommendations: protectedProcedure.query(async ({ ctx }) => {
     const credits = await getUserCredits(ctx.user.id);
-    const percentageUsed = (1 - credits.balance / credits.dailyLimit) * 100;
+    const percentageUsed = percentUsed(credits.balance, credits.dailyLimit);
 
     const recommendations = [];
 

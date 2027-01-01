@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, AlertCircle, Check, X, Search, Filter } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 interface Refund {
   id: number;
@@ -56,7 +56,6 @@ export function RefundManagement() {
   const [selectedRefund, setSelectedRefund] = useState<Refund | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [processingId, setProcessingId] = useState<number | null>(null);
-  const { toast } = useToast();
 
   const filteredRefunds = refunds.filter((refund) => {
     const matchesSearch =
@@ -88,16 +87,9 @@ export function RefundManagement() {
         )
       );
 
-      toast({
-        title: "Refund Approved",
-        description: `Refund of $${refund.amount.toFixed(2)} has been approved`,
-      });
+      toast("Refund Approved", { description: `Refund of $${refund.amount.toFixed(2)} has been approved` });
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to approve refund",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: "Failed to approve refund" });
     } finally {
       setProcessingId(null);
     }
@@ -121,16 +113,9 @@ export function RefundManagement() {
         )
       );
 
-      toast({
-        title: "Refund Rejected",
-        description: `Refund request has been rejected`,
-      });
+      toast("Refund Rejected", { description: `Refund request has been rejected` });
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to reject refund",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: "Failed to reject refund" });
     } finally {
       setProcessingId(null);
     }

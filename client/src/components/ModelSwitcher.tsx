@@ -48,7 +48,6 @@ export default function ModelSwitcher({
       grok: "⚡",
       "gemini-3": "🎨",
       perplexity: "🔍",
-      "manus-ai": "🌟",
     };
     return emojiMap[modelId] || "🤖";
   };

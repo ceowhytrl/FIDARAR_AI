@@ -1,10 +1,10 @@
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import Stripe from "stripe";
 import { getDb } from "./db";
 import {
   stripeCustomers,
-  stripePaymentIntents,
   stripeSubscriptions,
   stripeInvoices,
   stripePrices,
@@ -12,15 +12,87 @@ import {
 } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
-// Initialize Stripe
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
-  apiVersion: "2023-10-16",
-});
-
 /**
  * Stripe Payment Router
- * Handles all Stripe-related operations
+ *
+ * Stripe is initialised lazily: the server must boot with no
+ * STRIPE_SECRET_KEY. Procedures that need Stripe then fail with a clear
+ * "Card payment is not configured yet" error instead of crashing at
+ * import time or faking success. Read-only procedures return empty
+ * lists with a configured flag when the database is unavailable.
  */
+
+export const STRIPE_NOT_CONFIGURED_MESSAGE =
+  "Card payment is not configured yet";
+
+export function isStripeConfigured(): boolean {
+  return (process.env.STRIPE_SECRET_KEY || "").trim().length > 0;
+}
+
+export function getStripeClient(): Stripe {
+  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
+  if (!key) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: STRIPE_NOT_CONFIGURED_MESSAGE,
+    });
+  }
+  return new Stripe(key);
+}
+
+function toGenericError(error: unknown, fallback: string): TRPCError {
+  if (error instanceof TRPCError) return error;
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: fallback });
+}
+
+/**
+ * Return the user's Stripe customer id, creating the customer (and the
+ * local record) when needed. Never returns an empty/null id: callers can
+ * use the result directly.
+ */
+async function getOrCreateStripeCustomerId(
+  stripe: Stripe,
+  user: { id: number; email?: string | null; name?: string | null }
+): Promise<string> {
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Payment service is not available right now",
+    });
+  }
+
+  const existing = await db
+    .select()
+    .from(stripeCustomers)
+    .where(eq(stripeCustomers.userId, user.id))
+    .limit(1);
+  const existingCustomer = existing[0] ?? null;
+  if (existingCustomer?.stripeCustomerId) {
+    return existingCustomer.stripeCustomerId;
+  }
+
+  const customer = await stripe.customers.create({
+    email: user.email || undefined,
+    name: user.name || undefined,
+    metadata: { userId: user.id.toString() },
+  });
+  if (!customer?.id) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Failed to create card customer",
+    });
+  }
+
+  await db.insert(stripeCustomers).values({
+    userId: user.id,
+    stripeCustomerId: customer.id,
+    email: user.email || "",
+  });
+
+  return customer.id;
+}
+
 export const stripeRouter = router({
   /**
    * Create a Stripe customer for the user
@@ -32,44 +104,18 @@ export const stripeRouter = router({
         name: z.string().optional(),
       })
     )
-    .mutation(async ({ ctx, input }: any) => {
+    .mutation(async ({ ctx, input }) => {
       try {
-        const db = await getDb();
-        if (!db) throw new Error("Database not available");
-
-        // Check if customer already exists
-        const existingResult = await db
-          .select()
-          .from(stripeCustomers)
-          .where(eq(stripeCustomers.userId, ctx.user.id))
-          .limit(1);
-
-        const existingCustomer = existingResult.length > 0 ? existingResult[0] : null;
-
-        if (existingCustomer) {
-          return { success: true, customerId: existingCustomer.stripeCustomerId };
-        }
-
-        // Create new Stripe customer
-        const customer = await stripe.customers.create({
+        const stripe = getStripeClient();
+        const customerId = await getOrCreateStripeCustomerId(stripe, {
+          id: ctx.user.id,
           email: input.email,
-          name: input.name,
-          metadata: {
-            userId: ctx.user.id.toString(),
-          },
+          name: input.name ?? ctx.user.name,
         });
-
-        // Save to database
-        await db.insert(stripeCustomers).values({
-          userId: ctx.user.id,
-          stripeCustomerId: customer.id,
-          email: input.email,
-        } as any);
-
-        return { success: true, customerId: customer.id };
+        return { success: true, customerId };
       } catch (error) {
         console.error("Error creating Stripe customer:", error);
-        throw new Error("Failed to create Stripe customer");
+        throw toGenericError(error, "Failed to create card customer");
       }
     }),
 
@@ -79,76 +125,36 @@ export const stripeRouter = router({
   createCheckoutSession: protectedProcedure
     .input(
       z.object({
-        priceId: z.string(),
+        priceId: z.string().min(1),
         successUrl: z.string().url(),
         cancelUrl: z.string().url(),
         quantity: z.number().int().positive().default(1),
       })
     )
-    .mutation(async ({ ctx, input }: any) => {
+    .mutation(async ({ ctx, input }) => {
       try {
-        const db = await getDb();
-        if (!db) throw new Error("Database not available");
+        const stripe = getStripeClient();
+        const customerId = await getOrCreateStripeCustomerId(stripe, ctx.user);
 
-        // Get or create Stripe customer
-        const customerResult = await db
-          .select()
-          .from(stripeCustomers)
-          .where(eq(stripeCustomers.userId, ctx.user.id))
-          .limit(1);
-
-        let customer = customerResult.length > 0 ? customerResult[0] : null;
-
-        if (!customer) {
-          const stripeCustomer = await stripe.customers.create({
-            email: ctx.user.email || `user-${ctx.user.id}@bayojid.ai`,
-            name: ctx.user.name,
-            metadata: {
-              userId: ctx.user.id.toString(),
-            },
-          });
-
-          await db.insert(stripeCustomers).values({
-            userId: ctx.user.id,
-            stripeCustomerId: stripeCustomer.id,
-            email: ctx.user.email || "",
-          } as any);
-
-          customer = {
-            id: 0,
-            userId: ctx.user.id,
-            stripeCustomerId: stripeCustomer.id,
-            email: ctx.user.email || "",
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          } as any;
-        }
-
-        // Create checkout session
         const session = await stripe.checkout.sessions.create({
-          customer: customer.stripeCustomerId,
-          line_items: [
-            {
-              price: input.priceId,
-              quantity: input.quantity,
-            },
-          ],
+          customer: customerId,
+          line_items: [{ price: input.priceId, quantity: input.quantity }],
           mode: "payment",
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,
-          metadata: {
-            userId: ctx.user.id.toString(),
-          },
+          metadata: { userId: ctx.user.id.toString() },
         });
 
-        return {
-          success: true,
-          sessionId: session.id,
-          url: session.url,
-        };
+        if (!session.url) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to create checkout session",
+          });
+        }
+        return { success: true, sessionId: session.id, url: session.url };
       } catch (error) {
         console.error("Error creating checkout session:", error);
-        throw new Error("Failed to create checkout session");
+        throw toGenericError(error, "Failed to create checkout session");
       }
     }),
 
@@ -158,86 +164,47 @@ export const stripeRouter = router({
   createSubscriptionCheckout: protectedProcedure
     .input(
       z.object({
-        priceId: z.string(),
+        priceId: z.string().min(1),
         successUrl: z.string().url(),
         cancelUrl: z.string().url(),
       })
     )
-    .mutation(async ({ ctx, input }: any) => {
+    .mutation(async ({ ctx, input }) => {
       try {
-        const db = await getDb();
-        if (!db) throw new Error("Database not available");
+        const stripe = getStripeClient();
+        const customerId = await getOrCreateStripeCustomerId(stripe, ctx.user);
 
-        // Get or create Stripe customer
-        const customerResult = await db
-          .select()
-          .from(stripeCustomers)
-          .where(eq(stripeCustomers.userId, ctx.user.id))
-          .limit(1);
-
-        let customer = customerResult.length > 0 ? customerResult[0] : null;
-
-        if (!customer) {
-          const stripeCustomer = await stripe.customers.create({
-            email: ctx.user.email || `user-${ctx.user.id}@bayojid.ai`,
-            name: ctx.user.name,
-            metadata: {
-              userId: ctx.user.id.toString(),
-            },
-          });
-
-          await db.insert(stripeCustomers).values({
-            userId: ctx.user.id,
-            stripeCustomerId: stripeCustomer.id,
-            email: ctx.user.email || "",
-          } as any);
-
-          customer = {
-            id: 0,
-            userId: ctx.user.id,
-            stripeCustomerId: stripeCustomer.id,
-            email: ctx.user.email || "",
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          } as any;
-        }
-
-        // Create subscription checkout session
         const session = await stripe.checkout.sessions.create({
-          customer: customer.stripeCustomerId,
-          line_items: [
-            {
-              price: input.priceId,
-              quantity: 1,
-            },
-          ],
+          customer: customerId,
+          line_items: [{ price: input.priceId, quantity: 1 }],
           mode: "subscription",
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,
-          metadata: {
-            userId: ctx.user.id.toString(),
-          },
+          metadata: { userId: ctx.user.id.toString() },
         });
 
-        return {
-          success: true,
-          sessionId: session.id,
-          url: session.url,
-        };
+        if (!session.url) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to create subscription checkout",
+          });
+        }
+        return { success: true, sessionId: session.id, url: session.url };
       } catch (error) {
         console.error("Error creating subscription checkout:", error);
-        throw new Error("Failed to create subscription checkout");
+        throw toGenericError(error, "Failed to create subscription checkout");
       }
     }),
 
   /**
-   * Get user's payment history
+   * Get user's payment history (real invoice rows; empty when none/DB down)
    */
-  getPaymentHistory: protectedProcedure.query(async ({ ctx }: any) => {
+  getPaymentHistory: protectedProcedure.query(async ({ ctx }) => {
     try {
       const db = await getDb();
-      if (!db) throw new Error("Database not available");
-
+      if (!db) {
+        return { success: true, configured: false, invoices: [] };
+      }
       const invoices = await db
         .select()
         .from(stripeInvoices)
@@ -245,9 +212,10 @@ export const stripeRouter = router({
 
       return {
         success: true,
-        invoices: invoices.map((inv: any) => ({
+        configured: isStripeConfigured(),
+        invoices: invoices.map((inv) => ({
           id: inv.id,
-          amount: inv.amount / 100, // Convert from cents
+          amount: inv.amount / 100,
           currency: inv.currency,
           status: inv.status,
           pdfUrl: inv.pdfUrl,
@@ -257,18 +225,19 @@ export const stripeRouter = router({
       };
     } catch (error) {
       console.error("Error fetching payment history:", error);
-      throw new Error("Failed to fetch payment history");
+      throw toGenericError(error, "Failed to fetch payment history");
     }
   }),
 
   /**
-   * Get user's active subscriptions
+   * Get user's subscriptions (real rows; empty when none/DB down)
    */
-  getSubscriptions: protectedProcedure.query(async ({ ctx }: any) => {
+  getSubscriptions: protectedProcedure.query(async ({ ctx }) => {
     try {
       const db = await getDb();
-      if (!db) throw new Error("Database not available");
-
+      if (!db) {
+        return { success: true, configured: false, subscriptions: [] };
+      }
       const subscriptions = await db
         .select()
         .from(stripeSubscriptions)
@@ -276,9 +245,11 @@ export const stripeRouter = router({
 
       return {
         success: true,
-        subscriptions: subscriptions.map((sub: any) => ({
+        configured: isStripeConfigured(),
+        subscriptions: subscriptions.map((sub) => ({
           id: sub.id,
           stripeSubscriptionId: sub.stripeSubscriptionId,
+          stripePriceId: sub.stripePriceId,
           status: sub.status,
           currentPeriodStart: sub.currentPeriodStart,
           currentPeriodEnd: sub.currentPeriodEnd,
@@ -287,26 +258,27 @@ export const stripeRouter = router({
       };
     } catch (error) {
       console.error("Error fetching subscriptions:", error);
-      throw new Error("Failed to fetch subscriptions");
+      throw toGenericError(error, "Failed to fetch subscriptions");
     }
   }),
 
   /**
-   * Cancel a subscription
+   * Cancel a subscription at period end (real Stripe call + DB update)
    */
   cancelSubscription: protectedProcedure
-    .input(
-      z.object({
-        subscriptionId: z.string(),
-      })
-    )
-    .mutation(async ({ ctx, input }: any) => {
+    .input(z.object({ subscriptionId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
       try {
+        const stripe = getStripeClient();
         const db = await getDb();
-        if (!db) throw new Error("Database not available");
+        if (!db) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Payment service is not available right now",
+          });
+        }
 
-        // Verify subscription belongs to user
-        const subscriptionResult = await db
+        const rows = await db
           .select()
           .from(stripeSubscriptions)
           .where(
@@ -316,47 +288,49 @@ export const stripeRouter = router({
             )
           )
           .limit(1);
-
-        const subscription = subscriptionResult.length > 0 ? subscriptionResult[0] : null;
-
+        const subscription = rows[0] ?? null;
         if (!subscription) {
-          throw new Error("Subscription not found");
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Subscription not found",
+          });
         }
 
-        // Cancel with Stripe
-        const cancelled = await stripe.subscriptions.update(input.subscriptionId, {
-          cancel_at_period_end: true,
-        });
+        const cancelled = await stripe.subscriptions.update(
+          input.subscriptionId,
+          { cancel_at_period_end: true }
+        );
 
-        // Update database
         await db
           .update(stripeSubscriptions)
           .set({
-            status: cancelled.status as any,
+            status: cancelled.status as typeof subscription.status,
             cancelledAt: new Date(),
           })
           .where(eq(stripeSubscriptions.id, subscription.id));
 
-        return { success: true };
+        return { success: true, cancelAtPeriodEnd: true };
       } catch (error) {
         console.error("Error cancelling subscription:", error);
-        throw new Error("Failed to cancel subscription");
+        throw toGenericError(error, "Failed to cancel subscription");
       }
     }),
 
   /**
-   * Get available products and prices
+   * Get available products and prices (database rows only; empty list +
+   * configured flag instead of a raw error when unavailable)
    */
   getProducts: publicProcedure.query(async () => {
     try {
       const db = await getDb();
-      if (!db) throw new Error("Database not available");
+      if (!db) {
+        return { success: true, configured: false, products: [], prices: [] };
+      }
 
       const products = await db
         .select()
         .from(stripeProducts)
         .where(eq(stripeProducts.isActive, true));
-
       const prices = await db
         .select()
         .from(stripePrices)
@@ -364,40 +338,47 @@ export const stripeRouter = router({
 
       return {
         success: true,
-        products: products.map((p: any) => ({
+        configured: isStripeConfigured() && products.length > 0,
+        products: products.map((p) => ({
           id: p.id,
           stripeProductId: p.stripeProductId,
           name: p.name,
           description: p.description,
           type: p.type,
         })),
-        prices: prices.map((p: any) => ({
+        prices: prices.map((p) => ({
           id: p.id,
           stripePriceId: p.stripePriceId,
           stripeProductId: p.stripeProductId,
-          amount: p.amount / 100, // Convert from cents
+          amount: p.amount / 100,
           currency: p.currency,
           billingCycle: p.billingCycle,
         })),
       };
     } catch (error) {
       console.error("Error fetching products:", error);
-      throw new Error("Failed to fetch products");
+      return { success: true, configured: false, products: [], prices: [] };
     }
   }),
 
   /**
-   * Retrieve a checkout session
+   * Retrieve a checkout session belonging to the signed-in user
    */
-  getCheckoutSession: publicProcedure
-    .input(
-      z.object({
-        sessionId: z.string(),
-      })
-    )
-    .query(async ({ input }: any) => {
+  getCheckoutSession: protectedProcedure
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
       try {
-        const session = await stripe.checkout.sessions.retrieve(input.sessionId);
+        const stripe = getStripeClient();
+        const session = await stripe.checkout.sessions.retrieve(
+          input.sessionId
+        );
+
+        if (session.metadata?.userId !== ctx.user.id.toString()) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Checkout session not found",
+          });
+        }
 
         return {
           success: true,
@@ -411,7 +392,7 @@ export const stripeRouter = router({
         };
       } catch (error) {
         console.error("Error retrieving checkout session:", error);
-        throw new Error("Failed to retrieve checkout session");
+        throw toGenericError(error, "Failed to retrieve checkout session");
       }
     }),
 });

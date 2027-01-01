@@ -1,21 +1,45 @@
 import { asc, desc, eq, and, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
+import * as schema from "../drizzle/schema";
 import { InsertUser, users, conversations, messages, conversationShares, premiumSubscriptions, messageReactions, groupChats, groupChatMembers, groupChatMessages, bookmarks, fileUploads, userProfiles, UserProfile, InsertUserProfile, chatTemplates, ChatTemplate, InsertChatTemplate, sslcommerzTransactions, paymentInvoices, subscriptionPlans, userSubscriptions } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
-let _db: ReturnType<typeof drizzle> | null = null;
+const createDb = (pool: mysql.Pool) =>
+  drizzle(pool, { schema, mode: "default" });
+let _db: ReturnType<typeof createDb> | null = null;
 
 // Lazily create the drizzle instance so local tooling can run without a DB.
+// TiDB Cloud (and any host with DATABASE_SSL=true) requires TLS — without
+// it the connection is rejected as insecure transport.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      const url = process.env.DATABASE_URL;
+      const needsSsl =
+        process.env.DATABASE_SSL === "true" || url.includes("tidbcloud.com");
+      const pool = mysql.createPool({
+        uri: url,
+        connectionLimit: 5,
+        ...(needsSsl
+          ? { ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true } }
+          : {}),
+      });
+      _db = createDb(pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
     }
   }
   return _db;
+}
+
+export async function getRequiredDb() {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database is not configured or unavailable");
+  }
+  return db;
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
@@ -104,7 +128,7 @@ export async function createConversation(
     title,
   });
 
-  return result;
+  return { id: Number(result[0].insertId), userId, title };
 }
 
 export async function getUserConversations(userId: number) {
@@ -116,6 +140,18 @@ export async function getUserConversations(userId: number) {
     .from(conversations)
     .where(eq(conversations.userId, userId))
     .orderBy(desc(conversations.updatedAt));
+}
+
+export async function getConversationById(conversationId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 export async function getConversationMessages(conversationId: number) {
@@ -168,17 +204,25 @@ export async function deleteConversation(conversationId: number) {
 /**
  * Conversation Sharing helpers
  */
-export async function createShareLink(conversationId: number, expiresAt?: Date) {
+export async function createShareLink(
+  conversationId: number,
+  ownerId: number,
+  expiresAt?: Date
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
-  const shareToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-  
-  return db.insert(conversationShares).values({
+  const shareId =
+    Math.random().toString(36).substring(2, 15) +
+    Math.random().toString(36).substring(2, 15);
+
+  await db.insert(conversationShares).values({
     conversationId,
-    shareToken,
+    shareId,
+    ownerId,
     expiresAt,
   });
+  return { shareId };
 }
 
 export async function getSharedConversation(shareToken: string) {
@@ -188,7 +232,7 @@ export async function getSharedConversation(shareToken: string) {
   const share = await db
     .select()
     .from(conversationShares)
-    .where(eq(conversationShares.shareToken, shareToken))
+    .where(eq(conversationShares.shareId, shareToken))
     .limit(1);
 
   if (share.length === 0) return null;
@@ -205,7 +249,7 @@ export async function deleteShareLink(shareToken: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
-  return db.delete(conversationShares).where(eq(conversationShares.shareToken, shareToken));
+  return db.delete(conversationShares).where(eq(conversationShares.shareId, shareToken));
 }
 
 
@@ -228,7 +272,7 @@ export async function getUserSubscription(userId: number) {
 export async function createOrUpdateSubscription(
   userId: number,
   plan: "free" | "pro" | "premium",
-  expiresAt?: Date
+  expiresAt?: Date | null
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

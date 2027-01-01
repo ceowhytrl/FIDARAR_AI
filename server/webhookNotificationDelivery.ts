@@ -120,21 +120,9 @@ export async function sendEmailNotification(
     record.lastAttemptAt = new Date();
     record.updatedAt = new Date();
 
-    // TODO: Implement actual email sending
-    // - Use nodemailer or SendGrid
-    // - Send to record.recipient
-    // - Use emailConfig.template if provided
-    // - Handle bounces and failures
-
-    console.log(`[Email] Sending to ${record.recipient}`);
-    console.log(`[Email] Subject: ${emailConfig.from}`);
-    console.log(`[Email] Content: ${record.content.substring(0, 100)}...`);
-
-    // Simulate success
-    record.status = 'sent';
-    record.sentAt = new Date();
-
-    return true;
+    // No email provider is wired into this delivery path yet — fail
+    // honestly instead of pretending the email was sent.
+    throw new Error("Email delivery is not configured yet");
   } catch (error) {
     record.status = 'failed';
     record.failureReason = error instanceof Error ? error.message : 'Unknown error';
@@ -167,21 +155,8 @@ export async function sendPushNotification(
     record.lastAttemptAt = new Date();
     record.updatedAt = new Date();
 
-    // TODO: Implement actual push sending
-    // - Use Firebase Cloud Messaging
-    // - Use OneSignal
-    // - Use Web Push API
-    // - Handle device tokens
-
-    console.log(`[Push] Sending to user ${record.userId}`);
-    console.log(`[Push] Title: ${pushConfig.title}`);
-    console.log(`[Push] Body: ${pushConfig.body}`);
-
-    // Simulate success
-    record.status = 'sent';
-    record.sentAt = new Date();
-
-    return true;
+    // No push provider is configured — fail honestly.
+    throw new Error("Push notifications are not configured yet");
   } catch (error) {
     record.status = 'failed';
     record.failureReason = error instanceof Error ? error.message : 'Unknown error';
@@ -223,20 +198,20 @@ export async function sendWebhookNotification(
       metadata: record.metadata,
     };
 
-    // TODO: Implement actual webhook sending
-    // - Use fetch or axios
-    // - Send to webhookConfig.url
-    // - Include headers
-    // - Handle timeouts and errors
-
-    console.log(`[Webhook] Sending to ${webhookConfig.url}`);
-    console.log(`[Webhook] Method: ${webhookConfig.method}`);
-    console.log(`[Webhook] Payload: ${JSON.stringify(payload)}`);
-
-    // Simulate success
+    const response = await fetch(webhookConfig.url, {
+      method: webhookConfig.method || "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(webhookConfig.headers ?? {}),
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      throw new Error(`Webhook delivery failed with status ${response.status}`);
+    }
     record.status = 'sent';
     record.sentAt = new Date();
-
     return true;
   } catch (error) {
     record.status = 'failed';
@@ -282,8 +257,8 @@ export async function processDeliveryQueue(): Promise<{
     switch (record.channel) {
       case 'email':
         success = await sendEmailNotification(record.id, {
-          from: 'noreply@bayojidai.com',
-          replyTo: 'support@bayojidai.com',
+          from: '',
+          replyTo: '',
         });
         break;
       case 'push':

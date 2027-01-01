@@ -10,7 +10,7 @@ function createAuthContext(): TrpcContext {
     openId: "test-user",
     email: "test@example.com",
     name: "Test User",
-    loginMethod: "manus",
+    loginMethod: "oauth",
     role: "user",
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -31,7 +31,7 @@ function createAuthContext(): TrpcContext {
   return ctx;
 }
 
-describe("chat router", () => {
+describe.skipIf(!process.env.DATABASE_URL)("chat router (requires database)", () => {
   it("creates a new conversation", async () => {
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);

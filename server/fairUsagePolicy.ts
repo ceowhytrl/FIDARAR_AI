@@ -21,7 +21,7 @@ export function checkGPT5Usage(
   userTier: string,
   gpt5UsagePercentage: number
 ): FairUsageCheck {
-  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG] ?? CREDIT_CONFIG.free;
 
   if (!tierConfig.gpt5Limit || tierConfig.gpt5Limit === 0) {
     return {
@@ -64,7 +64,7 @@ export function checkModelAllowance(
   modelName: string,
   userTier: string
 ): FairUsageCheck {
-  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG] ?? CREDIT_CONFIG.free;
 
   // Heavy models restricted for free tier
   if (userTier === "free") {
@@ -105,7 +105,7 @@ export function checkMonthlySafeZone(
   userTier: string,
   monthlyUsedCredits: number
 ): FairUsageCheck {
-  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG] ?? CREDIT_CONFIG.free;
 
   if (!tierConfig.safeZoneMin || !tierConfig.safeZoneMax) {
     return {
@@ -270,7 +270,7 @@ export function generateFairUsageReport(
   status: "healthy" | "warning" | "critical";
   recommendations: string[];
 } {
-  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG];
+  const tierConfig = CREDIT_CONFIG[userTier as keyof typeof CREDIT_CONFIG] ?? CREDIT_CONFIG.free;
   const monthlyLimit = tierConfig.monthlyCredits;
   const remaining = monthlyLimit - monthlyUsedCredits;
   const usagePercentage = (monthlyUsedCredits / monthlyLimit) * 100;

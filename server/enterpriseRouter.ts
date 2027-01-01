@@ -388,7 +388,7 @@ export const enterpriseRouter = router({
       z.object({
         teamId: z.string(),
         provider: z.enum(["google", "microsoft", "okta", "custom"]),
-        config: z.record(z.any()),
+        config: z.record(z.string(), z.any()),
       })
     )
     .mutation(async ({ ctx, input }) => {

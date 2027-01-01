@@ -5,10 +5,10 @@
 
 import { getDb } from "./db";
 import { userUsageStats } from "../drizzle/schema";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 export interface UserQuota {
-  userId: string;
+  userId: number;
   tier: "free" | "starter" | "premium" | "enterprise";
   videoMinutesLimit: number;
   imageGenerationsLimit: number;
@@ -41,10 +41,28 @@ export const TIER_QUOTAS = {
   },
 };
 
+export type QuotaTier = keyof typeof TIER_QUOTAS;
+
+// The userUsageStats.tier column uses "pro" where this module's public
+// API historically used "premium"; map between the two spellings.
+function toPublicTier(dbTier: string | null | undefined): QuotaTier {
+  if (dbTier === "pro" || dbTier === "premium") return "premium";
+  if (dbTier === "starter" || dbTier === "enterprise") return dbTier;
+  return "free";
+}
+
+function toDbTier(tier: QuotaTier): "free" | "starter" | "pro" | "enterprise" {
+  return tier === "premium" ? "pro" : tier;
+}
+
+function nextResetAfter(from: Date): Date {
+  return new Date(from.getFullYear(), from.getMonth() + 1, 1);
+}
+
 /**
  * Get user's current usage quota
  */
-export async function getUserQuota(userId: string): Promise<UserQuota | null> {
+export async function getUserQuota(userId: number): Promise<UserQuota | null> {
   const db = await getDb();
   if (!db) return null;
   const stats = await db
@@ -59,38 +77,40 @@ export async function getUserQuota(userId: string): Promise<UserQuota | null> {
 
   const stat = stats[0];
   const now = new Date();
-  const resetDate = stat.monthlyResetDate instanceof Date ? stat.monthlyResetDate : new Date(stat.monthlyResetDate as string | number);
+  const tier = toPublicTier(stat.tier);
+  // lastResetDate records when counters were last reset; the next reset
+  // falls on the first day of the following month.
+  const resetDate = nextResetAfter(stat.lastResetDate);
 
   // Check if quota should be reset (new month)
-  if (now > resetDate) {
-    // Reset usage for new month
+  if (now >= resetDate) {
     await db
       .update(userUsageStats)
       .set({
-        videoMinutesUsed: 0,
-        imageGenerationsUsed: 0,
-        monthlyResetDate: new Date(now.getFullYear(), now.getMonth() + 1, 1) as any,
+        videoEditingMinutesThisMonth: 0,
+        imageGenerationThisMonth: 0,
+        lastResetDate: now,
       })
       .where(eq(userUsageStats.userId, userId));
 
     return {
       userId,
-      tier: (stat.userTier as any) || "free",
-      videoMinutesLimit: TIER_QUOTAS[(stat.userTier as "free" | "starter" | "premium" | "enterprise") || "free"].videoMinutesLimit,
-      imageGenerationsLimit: TIER_QUOTAS[(stat.userTier as "free" | "starter" | "premium" | "enterprise") || "free"].imageGenerationsLimit,
+      tier,
+      videoMinutesLimit: TIER_QUOTAS[tier].videoMinutesLimit,
+      imageGenerationsLimit: TIER_QUOTAS[tier].imageGenerationsLimit,
       videoMinutesUsed: 0,
       imageGenerationsUsed: 0,
-      resetDate: new Date(now.getFullYear(), now.getMonth() + 1, 1) as any,
+      resetDate: nextResetAfter(now),
     };
   }
 
   return {
     userId,
-    tier: (stat.userTier as any) || "free",
-    videoMinutesLimit: TIER_QUOTAS[(stat.userTier as "free" | "starter" | "premium" | "enterprise") || "free"].videoMinutesLimit,
-    imageGenerationsLimit: TIER_QUOTAS[(stat.userTier as "free" | "starter" | "premium" | "enterprise") || "free"].imageGenerationsLimit,
-    videoMinutesUsed: (stat.videoMinutesUsed as number) || 0,
-    imageGenerationsUsed: (stat.imageGenerationsUsed as number) || 0,
+    tier,
+    videoMinutesLimit: TIER_QUOTAS[tier].videoMinutesLimit,
+    imageGenerationsLimit: TIER_QUOTAS[tier].imageGenerationsLimit,
+    videoMinutesUsed: stat.videoEditingMinutesThisMonth || 0,
+    imageGenerationsUsed: stat.imageGenerationThisMonth || 0,
     resetDate,
   };
 }
@@ -98,7 +118,7 @@ export async function getUserQuota(userId: string): Promise<UserQuota | null> {
 /**
  * Check if user can perform video editing
  */
-export async function canUserEditVideo(userId: string, durationMinutes: number): Promise<boolean> {
+export async function canUserEditVideo(userId: number, durationMinutes: number): Promise<boolean> {
   const quota = await getUserQuota(userId);
   if (!quota) return false;
 
@@ -109,7 +129,7 @@ export async function canUserEditVideo(userId: string, durationMinutes: number):
 /**
  * Check if user can generate image
  */
-export async function canUserGenerateImage(userId: string): Promise<boolean> {
+export async function canUserGenerateImage(userId: number): Promise<boolean> {
   const quota = await getUserQuota(userId);
   if (!quota) return false;
 
@@ -120,7 +140,7 @@ export async function canUserGenerateImage(userId: string): Promise<boolean> {
 /**
  * Record video editing usage
  */
-export async function recordVideoUsage(userId: string, durationMinutes: number): Promise<void> {
+export async function recordVideoUsage(userId: number, durationMinutes: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const quota = await getUserQuota(userId);
@@ -129,17 +149,17 @@ export async function recordVideoUsage(userId: string, durationMinutes: number):
     // Create new quota record
     await db.insert(userUsageStats).values({
       userId,
-      userTier: "free",
-      videoMinutesUsed: durationMinutes,
-      imageGenerationsUsed: 0,
-      monthlyResetDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1),
+      tier: "free",
+      videoEditingMinutesThisMonth: durationMinutes,
+      imageGenerationThisMonth: 0,
+      lastResetDate: new Date(),
     });
   } else {
     // Update existing quota
     await db
       .update(userUsageStats)
       .set({
-        videoMinutesUsed: (quota.videoMinutesUsed || 0) + durationMinutes,
+        videoEditingMinutesThisMonth: (quota.videoMinutesUsed || 0) + durationMinutes,
       })
       .where(eq(userUsageStats.userId, userId));
   }
@@ -148,7 +168,7 @@ export async function recordVideoUsage(userId: string, durationMinutes: number):
 /**
  * Record image generation usage
  */
-export async function recordImageUsage(userId: string): Promise<void> {
+export async function recordImageUsage(userId: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const quota = await getUserQuota(userId);
@@ -157,17 +177,17 @@ export async function recordImageUsage(userId: string): Promise<void> {
     // Create new quota record
     await db.insert(userUsageStats).values({
       userId,
-      userTier: "free",
-      videoMinutesUsed: 0,
-      imageGenerationsUsed: 1,
-      monthlyResetDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1),
+      tier: "free",
+      videoEditingMinutesThisMonth: 0,
+      imageGenerationThisMonth: 1,
+      lastResetDate: new Date(),
     });
   } else {
     // Update existing quota
     await db
       .update(userUsageStats)
       .set({
-        imageGenerationsUsed: (quota.imageGenerationsUsed || 0) + 1,
+        imageGenerationThisMonth: (quota.imageGenerationsUsed || 0) + 1,
       })
       .where(eq(userUsageStats.userId, userId));
   }
@@ -176,7 +196,7 @@ export async function recordImageUsage(userId: string): Promise<void> {
 /**
  * Get quota usage percentage
  */
-export async function getQuotaUsagePercentage(userId: string): Promise<{
+export async function getQuotaUsagePercentage(userId: number): Promise<{
   videoUsagePercent: number;
   imageUsagePercent: number;
 }> {
@@ -204,7 +224,7 @@ export async function getQuotaUsagePercentage(userId: string): Promise<{
 /**
  * Get upgrade recommendation based on usage
  */
-export async function getUpgradeRecommendation(userId: string): Promise<string | null> {
+export async function getUpgradeRecommendation(userId: number): Promise<string | null> {
   const { videoUsagePercent, imageUsagePercent } = await getQuotaUsagePercentage(userId);
 
   if (videoUsagePercent > 80 || imageUsagePercent > 80) {
@@ -221,16 +241,19 @@ export async function getUpgradeRecommendation(userId: string): Promise<string |
 /**
  * Upgrade user tier
  */
-export async function upgradeUserTier(userId: string, newTier: "starter" | "premium" | "enterprise"): Promise<void> {
+export async function upgradeUserTier(userId: number, newTier: "starter" | "premium" | "enterprise"): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
+  const values = {
+    tier: toDbTier(newTier),
+    videoEditingMinutesThisMonth: 0,
+    imageGenerationThisMonth: 0,
+    lastResetDate: new Date(),
+  };
+  // Upsert so upgrading a user with no stats row yet actually takes effect
+  // instead of silently updating zero rows.
   await db
-    .update(userUsageStats)
-    .set({
-      userTier: newTier,
-      videoMinutesUsed: 0,
-      imageGenerationsUsed: 0,
-      monthlyResetDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1),
-    })
-    .where(eq(userUsageStats.userId, userId));
+    .insert(userUsageStats)
+    .values({ userId, ...values })
+    .onDuplicateKeyUpdate({ set: values });
 }

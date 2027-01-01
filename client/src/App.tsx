@@ -1,11 +1,12 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Link, Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import Chat from "./pages/Chat";
+import ChatHome from "./pages/ChatHome";
 import Profile from "./pages/Profile";
 import ChatTemplates from "./pages/ChatTemplates";
 import Analytics from "./pages/Analytics";
@@ -30,7 +31,6 @@ import APIRateLimitingDashboard from "./pages/APIRateLimitingDashboard";
 import DashboardWidgets from "./pages/DashboardWidgets";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import { LanguageSelector } from "./components/LanguageSelector";
-import { QuotaMonitor } from "./components/QuotaMonitor";
 import AdminDashboard from "./pages/AdminDashboard";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -43,14 +43,16 @@ import CheckoutPage from "./pages/CheckoutPage";
 import PaymentHistoryPage from "./pages/PaymentHistoryPage";
 import PaymentMethodsPage from "./pages/PaymentMethodsPage";
 import TwoFAVerifyPage from "./pages/TwoFAVerifyPage";
-import OnboardingTutorial from "./components/OnboardingTutorial";
+import { SettingsMenu } from "./components/SettingsMenu";
+import { LanguageProvider, useLanguage } from "./contexts/LanguageContext";
+import TermsPage from "./pages/TermsPage";
+import PrivacyPage from "./pages/PrivacyPage";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
       <Route path="/" component={Home} />
-      <Route path="" component={Home} />
       <Route path="/login" component={LoginPage} />
       <Route path="/signup" component={SignupPage} />
       <Route path="/forgot-password" component={ForgotPasswordPage} />
@@ -62,6 +64,7 @@ function Router() {
       <Route path="/payment-methods" component={PaymentMethodsPage} />
       <Route path="/2fa-verify" component={TwoFAVerifyPage} />
       <Route path="/profile-settings" component={ProfilePage} />
+      <Route path="/chat" component={ChatHome} />
       <Route path="/chat/:id" component={Chat} />
       <Route path="/profile" component={Profile} />
       <Route path="/templates" component={ChatTemplates} />
@@ -75,6 +78,7 @@ function Router() {
       <Route path="/reputation" component={Reputation} />
       <Route path="/challenges" component={Challenges} />
       <Route path="/payment" component={Payment} />
+      <Route path="/pricing" component={Payment} />
       <Route path="/payment/success" component={PaymentSuccess} />
       <Route path="/payment/failed" component={PaymentFailed} />
       <Route path="/payment/history" component={PaymentHistory} />
@@ -86,6 +90,8 @@ function Router() {
       <Route path="/api-rate-limiting" component={APIRateLimitingDashboard} />
       <Route path="/dashboard-widgets" component={DashboardWidgets} />
       <Route path="/admin" component={AdminDashboard} />
+      <Route path="/terms" component={TermsPage} />
+      <Route path="/privacy" component={PrivacyPage} />
       <Route path="/404" component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
@@ -95,29 +101,52 @@ function Router() {
 
 // Theme is set to light mode with elegant styling
 
+function Header() {
+  const { t } = useLanguage();
+  return (
+    <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
+      <div className="mx-auto flex min-h-14 w-full max-w-6xl items-center gap-1 px-3 py-2 sm:gap-2 sm:px-4">
+        <Link href="/" className="flex min-h-11 items-center gap-2">
+          <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0 rounded-lg sm:h-8 sm:w-8" />
+          <span className="whitespace-nowrap text-sm font-bold tracking-tight sm:text-lg">FIDARAR AI</span>
+        </Link>
+        <nav className="ml-2 hidden items-center gap-1 sm:flex">
+          <Link href="/chat">
+            <span className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-accent">
+              {t("Chat", "চ্যাট")}
+            </span>
+          </Link>
+          <Link href="/payment">
+            <span className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-accent">
+              {t("Plans", "প্ল্যান")}
+            </span>
+          </Link>
+        </nav>
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <LanguageSelector />
+          <ThemeSwitcher />
+          <SettingsMenu />
+        </div>
+      </div>
+    </header>
+  );
+}
+
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="light"
-        switchable
-      >
-        <TooltipProvider>
-          <OnboardingTutorial />
-          <Toaster />
-          <div className="flex flex-col min-h-screen">
-            {/* Header with Theme, Language, and Quota Switchers */}
-            <div className="flex justify-end gap-4 p-4 bg-background border-b">
-              <ThemeSwitcher />
-              <LanguageSelector />
-              <QuotaMonitor />
+      <ThemeProvider defaultTheme="light" switchable>
+        <LanguageProvider>
+          <TooltipProvider>
+            <Toaster />
+            <div className="flex min-h-screen flex-col bg-background text-foreground">
+              <Header />
+              <main className="flex-1">
+                <Router />
+              </main>
             </div>
-            {/* Main content */}
-            <div className="flex-1">
-              <Router />
-            </div>
-          </div>
-        </TooltipProvider>
+          </TooltipProvider>
+        </LanguageProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

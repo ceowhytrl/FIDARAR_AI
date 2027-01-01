@@ -8,7 +8,7 @@ import {
   calculateEffectiveCost,
   generateFairUsageReport,
 } from "./fairUsagePolicy";
-import { getUserCredits } from "./creditSystemV2";
+import { getUserCredits, getUserTier } from "./creditSystemV2";
 
 export const fairUsageIntegrationRouter = router({
   /**
@@ -21,12 +21,12 @@ export const fairUsageIntegrationRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const credits = await getUserCredits(ctx.user.id);
-      const allowance = checkModelAllowance(input.modelName, credits.tier);
+      const tier = await getUserTier(ctx.user.id);
+      const allowance = checkModelAllowance(input.modelName, tier);
 
       return {
         modelName: input.modelName,
-        tier: credits.tier,
+        tier: tier,
         allowed: allowance.allowed,
         warning: allowance.warning,
         message: allowance.message,
@@ -44,11 +44,11 @@ export const fairUsageIntegrationRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const credits = await getUserCredits(ctx.user.id);
-      const check = checkGPT5Usage(credits.tier, input.gpt5UsagePercentage);
+      const tier = await getUserTier(ctx.user.id);
+      const check = checkGPT5Usage(tier, input.gpt5UsagePercentage);
 
       return {
-        tier: credits.tier,
+        tier: tier,
         ...check,
       };
     }),
@@ -63,11 +63,11 @@ export const fairUsageIntegrationRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const credits = await getUserCredits(ctx.user.id);
-      const check = checkMonthlySafeZone(credits.tier, input.monthlyUsedCredits);
+      const tier = await getUserTier(ctx.user.id);
+      const check = checkMonthlySafeZone(tier, input.monthlyUsedCredits);
 
       return {
-        tier: credits.tier,
+        tier: tier,
         ...check,
       };
     }),
@@ -82,11 +82,11 @@ export const fairUsageIntegrationRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const credits = await getUserCredits(ctx.user.id);
-      const recommended = getRecommendedModel(credits.tier, input.useCase);
+      const tier = await getUserTier(ctx.user.id);
+      const recommended = getRecommendedModel(tier, input.useCase);
 
       return {
-        tier: credits.tier,
+        tier: tier,
         useCase: input.useCase,
         recommendedModel: recommended,
       };
@@ -133,9 +133,9 @@ export const fairUsageIntegrationRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const credits = await getUserCredits(ctx.user.id);
+      const tier = await getUserTier(ctx.user.id);
       const report = generateFairUsageReport(
-        credits.tier,
+        tier,
         input.monthlyUsedCredits,
         input.gpt5UsagePercentage
       );

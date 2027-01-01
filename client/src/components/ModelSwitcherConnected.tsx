@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
-import { useAuth } from "@/hooks/useAuth";
+import { useAuth } from "@/_core/hooks/useAuth";
 import ModelSwitcher from "./ModelSwitcher";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -21,20 +21,16 @@ export default function ModelSwitcherConnected({
   const [error, setError] = useState<string | null>(null);
 
   // Fetch available models for user's tier
-  const { data: availableModelsData, isLoading: modelsLoading } = trpc.modelEnforcement.getAvailableModels.useQuery(
-    undefined,
-    {
+  const { data: availableModelsData, isLoading: modelsLoading, isError: modelsError } =
+    trpc.modelEnforcement.getAvailableModels.useQuery(undefined, {
       enabled: !!user,
-      onError: (err) => {
-        setError(err.message || "Failed to load available models");
-      },
-    }
-  );
+      retry: false,
+    });
 
   // Validate model selection before use
   const validateModel = trpc.modelEnforcement.validateModelSelection.useMutation({
-    onError: (err) => {
-      setError(err.message || "Model validation failed");
+    onError: () => {
+      setError("Model validation failed. Please try again.");
     },
   });
 
@@ -64,7 +60,7 @@ export default function ModelSwitcherConnected({
     );
   }
 
-  if (!availableModelsData) {
+  if (modelsError || !availableModelsData) {
     return (
       <Alert className="bg-red-600/20 border-red-500/30">
         <AlertCircle className="h-4 w-4 text-red-400" />

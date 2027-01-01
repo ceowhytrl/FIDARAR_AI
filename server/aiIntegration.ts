@@ -87,17 +87,6 @@ export const AI_MODELS_CONFIG: Record<string, AIModelConfig> = {
     maxTokens: 4096,
     costPerMillion: 10,
   },
-  "manus-ai": {
-    id: "manus-ai",
-    name: "Manus AI",
-    provider: "Manus",
-    envKey: "BUILT_IN_FORGE_API_KEY",
-    apiEndpoint: process.env.BUILT_IN_FORGE_API_URL || "https://api.manus.im",
-    isConfigured: !!process.env.BUILT_IN_FORGE_API_KEY,
-    capabilities: ["text", "vision", "code", "custom"],
-    maxTokens: 8000,
-    costPerMillion: 5,
-  },
   "gpt-5-mini": {
     id: "gpt-5-mini",
     name: "GPT-5 Mini",
@@ -209,7 +198,7 @@ export async function callAIModel(
   }
 
   try {
-    // Use Manus built-in LLM helper for all models
+    // Use the shared LLM helper for all models
     const response = await invokeLLM({
       messages: messages.map((m) => ({
         role: m.role as "system" | "user" | "assistant",
@@ -271,7 +260,7 @@ export function getFreeTierModels(): AIModelConfig[] {
  * Get premium tier models
  */
 export function getPremiumTierModels(): AIModelConfig[] {
-  const premiumModelIds = ["gpt-5", "claude-mythos", "grok", "gemini-3", "perplexity", "manus-ai"];
+  const premiumModelIds = ["gpt-5", "claude-mythos", "grok", "gemini-3", "perplexity"];
   return premiumModelIds
     .map((id) => AI_MODELS_CONFIG[id])
     .filter((model) => model !== undefined) as AIModelConfig[];

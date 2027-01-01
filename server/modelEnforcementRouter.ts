@@ -3,10 +3,88 @@
  * Validates user tier and enforces model access restrictions
  */
 
-import { router, protectedProcedure } from "./trpc";
+import { router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import { getFreeTierModels, getPremiumTierModels, AI_MODELS_CONFIG } from "./aiIntegration";
 import { getUserQuota } from "./usageQuotasSystem";
+
+export interface ModelAccessCheck {
+  canAccess: boolean;
+  reason: string;
+  tier: string;
+  model: string;
+  modelName?: string;
+  configured?: boolean;
+  requiresUpgrade?: boolean;
+}
+
+// Standalone helper so other procedures can reuse the access check without
+// referencing the router inside its own initializer (circular type).
+async function checkModelAccess(
+  userId: number,
+  modelId: string
+): Promise<ModelAccessCheck> {
+  // Get user quota/tier
+  const quota = await getUserQuota(userId);
+  if (!quota) {
+    return {
+      canAccess: false,
+      reason: "User quota not found",
+      tier: "free",
+      model: modelId,
+    };
+  }
+
+  // Get model info
+  const model = AI_MODELS_CONFIG[modelId];
+  if (!model) {
+    return {
+      canAccess: false,
+      reason: "Model not found",
+      tier: quota.tier,
+      model: modelId,
+    };
+  }
+
+  // Check if model is configured
+  if (!model.isConfigured) {
+    return {
+      canAccess: false,
+      reason: `Model ${model.name} is not configured. API key missing.`,
+      tier: quota.tier,
+      model: modelId,
+      configured: false,
+    };
+  }
+
+  // Check tier restrictions
+  const freeModels = getFreeTierModels();
+
+  const freeModelIds = freeModels.map((m) => m.id);
+
+  if (quota.tier === "free") {
+    // Free tier users can only access free models
+    if (!freeModelIds.includes(modelId)) {
+      return {
+        canAccess: false,
+        reason: "This model is only available for Premium users. Upgrade to access.",
+        tier: quota.tier,
+        model: modelId,
+        requiresUpgrade: true,
+      };
+    }
+  }
+
+  // All tiers can access their respective models
+  return {
+    canAccess: true,
+    reason: "Access granted",
+    tier: quota.tier,
+    model: modelId,
+    modelName: model.name,
+    configured: true,
+  };
+}
 
 export const modelEnforcementRouter = router({
   /**
@@ -14,73 +92,7 @@ export const modelEnforcementRouter = router({
    */
   canAccessModel: protectedProcedure
     .input(z.object({ modelId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      const userId = ctx.user.id;
-      const modelId = input.modelId;
-
-      // Get user quota/tier
-      const quota = await getUserQuota(userId);
-      if (!quota) {
-        return {
-          canAccess: false,
-          reason: "User quota not found",
-          tier: "free",
-          model: modelId,
-        };
-      }
-
-      // Get model info
-      const model = AI_MODELS_CONFIG[modelId];
-      if (!model) {
-        return {
-          canAccess: false,
-          reason: "Model not found",
-          tier: quota.tier,
-          model: modelId,
-        };
-      }
-
-      // Check if model is configured
-      if (!model.isConfigured) {
-        return {
-          canAccess: false,
-          reason: `Model ${model.name} is not configured. API key missing.`,
-          tier: quota.tier,
-          model: modelId,
-          configured: false,
-        };
-      }
-
-      // Check tier restrictions
-      const freeModels = getFreeTierModels();
-      const premiumModels = getPremiumTierModels();
-
-      const freeModelIds = freeModels.map((m) => m.id);
-      const premiumModelIds = premiumModels.map((m) => m.id);
-
-      if (quota.tier === "free") {
-        // Free tier users can only access free models
-        if (!freeModelIds.includes(modelId)) {
-          return {
-            canAccess: false,
-            reason: "This model is only available for Premium users. Upgrade to access.",
-            tier: quota.tier,
-            model: modelId,
-            requiresUpgrade: true,
-          };
-        }
-      }
-
-      // All tiers can access their respective models
-      return {
-        canAccess: true,
-        reason: "Access granted",
-        tier: quota.tier,
-        model: modelId,
-        modelName: model.name,
-        configured: true,
-      };
-    }),
+    .query(async ({ ctx, input }) => checkModelAccess(ctx.user.id, input.modelId)),
 
   /**
    * Get available models for user's tier
@@ -136,7 +148,7 @@ export const modelEnforcementRouter = router({
       const modelId = input.modelId;
 
       // Check access first
-      const accessCheck = await modelEnforcementRouter.createCaller(ctx).canAccessModel({ modelId });
+      const accessCheck = await checkModelAccess(ctx.user.id, modelId);
 
       const model = AI_MODELS_CONFIG[modelId];
       if (!model) {
@@ -175,7 +187,7 @@ export const modelEnforcementRouter = router({
       const { modelId, action } = input;
 
       // Check if user can access model
-      const accessCheck = await modelEnforcementRouter.createCaller(ctx).canAccessModel({ modelId });
+      const accessCheck = await checkModelAccess(ctx.user.id, modelId);
 
       if (!accessCheck.canAccess) {
         return {
