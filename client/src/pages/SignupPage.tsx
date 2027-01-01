@@ -44,8 +44,8 @@ export function SignupPage() {
       if (err.message.includes("not configured")) {
         setError(
           t(
-            "Accounts are not set up yet. You can still use the demo chat on the home page.",
-            "অ্যাকাউন্ট এখনো চালু হয়নি। হোম পেজের ডেমো চ্যাট এখনই ব্যবহার করতে পারো।"
+            "Accounts are not set up yet. You can still chat with live AI on the home page without an account.",
+            "অ্যাকাউন্ট এখনো চালু হয়নি। অ্যাকাউন্ট ছাড়াই হোম পেজে লাইভ AI চ্যাট ব্যবহার করতে পারো।"
           )
         );
       } else if (err.data?.code === "CONFLICT") {
