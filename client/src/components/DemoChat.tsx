@@ -55,9 +55,11 @@ export function DemoChat() {
         )
       );
     } finally {
-      requestAnimationFrame(() =>
-        scrollRef.current?.scrollIntoView({ behavior: "smooth" })
-      );
+      // Scroll only the chat box, never the whole page.
+      requestAnimationFrame(() => {
+        const box = scrollRef.current?.parentElement;
+        if (box) box.scrollTop = box.scrollHeight;
+      });
     }
   };
 
