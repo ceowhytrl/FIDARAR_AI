@@ -213,7 +213,8 @@ type AiProvider = { url: string; apiKey: string; model: string; name: string };
 
 /**
  * Pick a live AI provider from env keys, in order:
- * OpenAI -> Google Gemini (OpenAI-compatible endpoint) -> legacy Forge proxy.
+ * OpenAI -> Google Gemini -> Hugging Face Inference Providers
+ * (OpenAI-compatible router) -> legacy Forge proxy.
  * Returns null when no key is configured (demo mode).
  */
 const resolveProvider = (): AiProvider | null => {
@@ -231,6 +232,16 @@ const resolveProvider = (): AiProvider | null => {
       apiKey: ENV.geminiApiKey,
       model: ENV.aiModel || "gemini-2.5-flash",
       name: "Google Gemini",
+    };
+  }
+  if (ENV.huggingFaceToken) {
+    return {
+      url: "https://router.huggingface.co/v1/chat/completions",
+      apiKey: ENV.huggingFaceToken,
+      model:
+        ENV.huggingFaceModel ||
+        "meta-llama/Llama-3.3-70B-Instruct:cheapest",
+      name: "Hugging Face",
     };
   }
   if (ENV.forgeApiKey) {
@@ -259,7 +270,7 @@ export function demoReply(userText: string): string {
       "",
       `তুমি লিখেছ: "${userText.slice(0, 200)}"`,
       "",
-      "আসল FIDARAR AI চালু করতে server-এ `OPENAI_API_KEY` অথবা `GOOGLE_GEMINI_API_KEY` বসালেই হবে — code বদলাতে হবে না।",
+      "আসল FIDARAR AI চালু করতে server-এ `OPENAI_API_KEY`, `GOOGLE_GEMINI_API_KEY` অথবা `HF_TOKEN` বসালেই হবে — code বদলাতে হবে না।",
     ].join("\n");
   }
   return [
@@ -267,7 +278,7 @@ export function demoReply(userText: string): string {
     "",
     `You wrote: "${userText.slice(0, 200)}"`,
     "",
-    "To turn on live FIDARAR AI, set `OPENAI_API_KEY` or `GOOGLE_GEMINI_API_KEY` on the server — no code change needed.",
+    "To turn on live FIDARAR AI, set `OPENAI_API_KEY`, `GOOGLE_GEMINI_API_KEY` or `HF_TOKEN` on the server — no code change needed.",
   ].join("\n");
 }
 

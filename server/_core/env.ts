@@ -23,6 +23,15 @@ export const ENV = {
   // AI providers (any one is enough for live chat)
   openAiApiKey: firstSet("OPENAI_API_KEY"),
   geminiApiKey: firstSet("GOOGLE_GEMINI_API_KEY", "GEMINI_API_KEY"),
+  huggingFaceToken: firstSet(
+    "HF_TOKEN",
+    "HUGGINGFACE_API_KEY",
+    "HUGGING_FACE_HUB_TOKEN",
+    "HF_API_KEY",
+    "HUGGINGFACE_TOKEN",
+    "HUGGING_FACE_API_KEY"
+  ),
+  huggingFaceModel: firstSet("HF_MODEL", "HUGGINGFACE_MODEL"),
   aiModel: firstSet("FIDARAR_AI_MODEL", "OPENAI_MODEL"),
 
   // Legacy Manus Forge proxy — optional, only used when explicitly set.
@@ -37,6 +46,7 @@ export const isAuthConfigured = () =>
 export const isAiConfigured = () =>
   ENV.openAiApiKey.length > 0 ||
   ENV.geminiApiKey.length > 0 ||
+  ENV.huggingFaceToken.length > 0 ||
   ENV.forgeApiKey.length > 0;
 export const isStripeConfigured = () =>
   firstSet("STRIPE_SECRET_KEY").length > 0;

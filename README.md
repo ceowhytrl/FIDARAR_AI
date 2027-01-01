@@ -6,8 +6,8 @@ Chat, learn, and create in English and Bangla (বাংলা).
 ## What works
 
 - **Homepage + guest chat** — works with no configuration at all. Without an
-  AI key it runs in a clearly labelled **demo mode**; set `OPENAI_API_KEY` or
-  `GOOGLE_GEMINI_API_KEY` and the same chat answers live.
+  AI key it runs in a clearly labelled **demo mode**; set `OPENAI_API_KEY`,
+  `GOOGLE_GEMINI_API_KEY` or `HF_TOKEN` (Hugging Face) and the same chat answers live.
 - **Accounts** — email/password signup and login (bcrypt-hashed passwords,
   signed session cookies). Needs `DATABASE_URL` + `JWT_SECRET`.
 - **Saved conversations, templates, community, challenges, notifications** —
@@ -51,7 +51,7 @@ Set these in Vercel → Project → Settings → Environment Variables as needed
 | `DATABASE_URL` | Accounts, saved chats, subscriptions |
 | `DATABASE_SSL` | `true` for TiDB Cloud / TLS databases |
 | `JWT_SECRET` | Login sessions (long random string, 16+ chars) |
-| `OPENAI_API_KEY` or `GOOGLE_GEMINI_API_KEY` | Live AI chat (else demo mode) |
+| `OPENAI_API_KEY`, `GOOGLE_GEMINI_API_KEY` or `HF_TOKEN` | Live AI chat (else demo mode) |
 | `FIDARAR_AI_MODEL` | Optional model override |
 | `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD` | Bangladesh payments |
 | `SSLCOMMERZ_SANDBOX` | `true` while testing payments |
