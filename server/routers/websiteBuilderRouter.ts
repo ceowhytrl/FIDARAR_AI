@@ -3,6 +3,7 @@ import { publicProcedure, router } from "../_core/trpc.js";
 import { invokeLLM, isAiConfigured } from "../_core/llm.js";
 import { answerText, guardFeature } from "./featureGuard.js";
 import { deductForOperation, isCreditsConfigured } from "../creditSystem.js";
+import { recordUsage } from "../platformState.js";
 
 /**
  * Website Builder (restored feature, rebuilt without Manus).
@@ -77,6 +78,7 @@ export const websiteBuilderRouter = router({
       }
 
       let raw = "";
+      const startedAt = Date.now();
       try {
         const result = await invokeLLM({
           messages: [
@@ -99,6 +101,7 @@ export const websiteBuilderRouter = router({
         });
         raw = answerText(result);
       } catch (error) {
+        recordUsage("websiteBuilder", "failure", Date.now() - startedAt);
         console.error("[WebsiteBuilder] generation failed:", error);
         return {
           mode: "error" as const,
@@ -122,6 +125,7 @@ export const websiteBuilderRouter = router({
         };
       }
 
+      recordUsage("websiteBuilder", "success", Date.now() - startedAt);
       return { mode: "live" as const, html, message: null };
     }),
 });

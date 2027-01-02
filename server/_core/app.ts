@@ -8,6 +8,7 @@ import { handleSSLCommerzWebhook } from "../sslcommerzWebhook.js";
 import webhookRouter from "../webhookEndpoints.js";
 import { registerChatStream } from "../chatStream.js";
 import { registerAdminPanel } from "../adminPanel.js";
+import { getPublicPlatformStatus } from "../platformState.js";
 import { ENV } from "./env.js";
 
 /**
@@ -29,6 +30,12 @@ export function createApiApp() {
       environment: process.env.NODE_ENV ?? "production",
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Public platform status for the announcement/maintenance banner.
+  // Provider-free by design: no provider names ever leave via here.
+  app.get("/api/platform/status", (_req, res) => {
+    res.json(getPublicPlatformStatus());
   });
 
   // Legacy OAuth portal callback, only when explicitly configured.

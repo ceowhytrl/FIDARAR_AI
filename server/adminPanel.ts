@@ -13,6 +13,15 @@ import {
   isPaymentConfigured,
 } from "./_core/env.js";
 import { isCreditsConfigured } from "./creditSystem.js";
+import {
+  getAuditLog,
+  getPlatformSettings,
+  getUsageOverview,
+  platformStartedAt,
+  recordAudit,
+  updatePlatformSettings,
+} from "./platformState.js";
+import { getSubscriptionPlans } from "./sslcommerz.js";
 
 /**
  * Admin Panel API — completely separate from the user chat.
@@ -151,8 +160,10 @@ export function registerAdminPanel(app: Express) {
       .safeParse(req.body);
     if (!parsed.success || !checkAdminPassword(parsed.data.password)) {
       recordLoginAttempt(ip);
+      recordAudit("login-failed", ip);
       return res.status(401).json({ error: "wrong-password" });
     }
+    recordAudit("login", ip);
     res.cookie(COOKIE_NAME, createAdminSessionToken(), {
       httpOnly: true,
       sameSite: "lax",
@@ -164,6 +175,7 @@ export function registerAdminPanel(app: Express) {
   });
 
   app.post("/api/admin/logout", (req, res) => {
+    if (isAdminRequest(req)) recordAudit("logout");
     res.clearCookie(COOKIE_NAME, {
       httpOnly: true,
       sameSite: "lax",
@@ -173,7 +185,12 @@ export function registerAdminPanel(app: Express) {
     res.json({ ok: true });
   });
 
-  app.get("/api/admin/overview", requireAdmin, (_req, res) => {
+  app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
+    const plans = await getSubscriptionPlans().catch(() => ({
+      plans: [],
+      configured: false,
+      paymentConfigured: false,
+    }));
     res.json({
       ...getAdminModelOverview(),
       platform: {
@@ -183,11 +200,58 @@ export function registerAdminPanel(app: Express) {
         payments: isPaymentConfigured(),
         credits: isCreditsConfigured(),
       },
-      // Honest note: toggles/default live in memory until a database
-      // is connected, so they reset when the server restarts.
+      settings: getPlatformSettings(),
+      usage: getUsageOverview(),
+      auditLog: getAuditLog(),
+      plans: plans.plans.map(plan => ({
+        name: plan.name,
+        price: plan.price,
+        currency: plan.currency,
+        features: plan.features,
+      })),
+      plansFromDatabase: plans.configured,
+      health: {
+        version: "1.0.0",
+        startedAt: platformStartedAt.toISOString(),
+        uptimeSeconds: Math.round(
+          (Date.now() - platformStartedAt.getTime()) / 1000
+        ),
+      },
+      // Honest note: settings/usage/audit live in memory until a
+      // database is connected, so they reset when the server restarts.
       settingsStorage: "memory" as const,
       checkedAt: new Date().toISOString(),
     });
+  });
+
+  app.post("/api/admin/settings", requireAdmin, (req, res) => {
+    const parsed = z
+      .object({
+        maintenance: z.boolean().optional(),
+        announcement: z
+          .object({
+            enabled: z.boolean(),
+            en: z.string().max(300),
+            bn: z.string().max(300),
+          })
+          .optional(),
+        features: z
+          .object({
+            websiteBuilder: z.boolean().optional(),
+            aiAgent: z.boolean().optional(),
+            multiAi: z.boolean().optional(),
+            guestChat: z.boolean().optional(),
+          })
+          .optional(),
+        guestRateLimitPer10Min: z.number().int().min(1).max(500).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "bad-request" });
+    }
+    const settings = updatePlatformSettings(parsed.data);
+    recordAudit("settings", JSON.stringify(parsed.data));
+    return res.json({ ok: true, settings });
   });
 
   app.post("/api/admin/providers/:id/toggle", requireAdmin, (req, res) => {
@@ -197,6 +261,10 @@ export function registerAdminPanel(app: Express) {
     }
     const ok = setProviderEnabled(req.params.id, parsed.data.enabled);
     if (!ok) return res.status(404).json({ error: "unknown-provider" });
+    recordAudit(
+      "provider-toggle",
+      `${req.params.id} -> ${parsed.data.enabled ? "on" : "off"}`
+    );
     return res.json({ ok: true, ...getAdminModelOverview() });
   });
 
@@ -207,6 +275,7 @@ export function registerAdminPanel(app: Express) {
     if (!parsed.success || !setDefaultVariant(parsed.data.variant)) {
       return res.status(400).json({ error: "bad-variant" });
     }
+    recordAudit("default-variant", parsed.data.variant);
     return res.json({ ok: true, ...getAdminModelOverview() });
   });
 }

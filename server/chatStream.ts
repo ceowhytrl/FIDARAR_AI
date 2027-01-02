@@ -8,6 +8,14 @@ import {
   streamLLM,
 } from "./_core/llm.js";
 import { sdk } from "./_core/sdk.js";
+import { isAdminRequest } from "./adminPanel.js";
+import {
+  featureOffMessage,
+  getPlatformSettings,
+  maintenanceMessage,
+  recordUsage,
+} from "./platformState.js";
+import { checkRateLimit } from "./routers/featureGuard.js";
 import {
   addMessage,
   getConversationById,
@@ -74,6 +82,49 @@ export function registerChatStream(app: Express) {
     const { message, history, conversationId, personality, regenerate, variant } =
       parsed.data;
     const variantId = isModelVariantId(variant) ? variant : undefined;
+    const language: "en" | "bn" = /[\u0980-\u09FF]/.test(message)
+      ? "bn"
+      : "en";
+    const platform = getPlatformSettings();
+    const adminBypass = isAdminRequest(req);
+    const gate = (text: string) => {
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+      });
+      res.end(`data: ${JSON.stringify({ type: "error", message: text })}\n\n`);
+    };
+    if (platform.maintenance && !adminBypass) {
+      recordUsage("chat", "failure");
+      return gate(maintenanceMessage(language));
+    }
+    if (!conversationId && !platform.features.guestChat && !adminBypass) {
+      recordUsage("chat", "failure");
+      return gate(featureOffMessage(language));
+    }
+    if (!conversationId && !adminBypass) {
+      const ip =
+        (req.headers["x-forwarded-for"] as string | undefined)
+          ?.split(",")[0]
+          ?.trim() ||
+        req.ip ||
+        "unknown";
+      if (
+        !checkRateLimit(
+          `guest-chat:${ip}`,
+          platform.guestRateLimitPer10Min,
+          10 * 60 * 1000
+        )
+      ) {
+        recordUsage("chat", "failure");
+        return gate(
+          language === "bn"
+            ? "অনেকগুলো বার্তা পাঠানো হয়েছে। একটু পরে আবার চেষ্টা করো।"
+            : "Many messages sent. Please wait a little and try again."
+        );
+      }
+    }
+    const chatStartedAt = Date.now();
 
     // Saved-conversation mode requires the signed-in owner.
     let savedHistory: Array<{ role: "user" | "assistant"; content: string }> | null =
@@ -134,6 +185,7 @@ export function registerChatStream(app: Express) {
         ? getPublicModelVariants().find(v => v.id === variantId)?.state
         : undefined;
       if (variantState === "coming-soon" || variantState === "unavailable") {
+        recordUsage("chat", "failure", Date.now() - chatStartedAt);
         send({
           type: "error",
           message: /[\u0980-\u09FF]/.test(message)
@@ -147,6 +199,7 @@ export function registerChatStream(app: Express) {
           if (abort.signal.aborted) break;
           send({ type: "delta", text: chunk });
         }
+        recordUsage("chat", "success", Date.now() - chatStartedAt);
         send({ type: "done", mode: "demo" });
       } else {
         const systemPrompt =
@@ -171,6 +224,7 @@ export function registerChatStream(app: Express) {
           fullText += delta;
           send({ type: "delta", text: delta });
         }
+        recordUsage("chat", "success", Date.now() - chatStartedAt);
         send({ type: "done", mode: "live" });
       }
       if (conversationId && fullText && !abort.signal.aborted) {
@@ -180,6 +234,7 @@ export function registerChatStream(app: Express) {
       }
     } catch (error) {
       if (!abort.signal.aborted) {
+        recordUsage("chat", "failure", Date.now() - chatStartedAt);
         console.error("[AI] Stream failed:", error);
         send({ type: "error", message: friendlyError(message) });
       }

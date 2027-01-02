@@ -3,6 +3,7 @@ import { publicProcedure, router } from "../_core/trpc.js";
 import { invokeLLM, isAiConfigured } from "../_core/llm.js";
 import { answerText, guardFeature } from "./featureGuard.js";
 import { deductForOperation, isCreditsConfigured } from "../creditSystem.js";
+import { recordUsage } from "../platformState.js";
 
 /**
  * AI Agent (restored feature, rebuilt without Manus).
@@ -158,8 +159,10 @@ export const aiAgentRouter = router({
         });
         const text = answerText(result).trim();
         if (!text) throw new Error("empty step result");
+        recordUsage("aiAgent", "success");
         return { mode: "live" as const, result: text, message: null };
       } catch (error) {
+        recordUsage("aiAgent", "failure");
         console.error("[AIAgent] step failed:", error);
         return {
           mode: "error" as const,

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Loader2, Lock, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 
@@ -54,6 +55,38 @@ type Overview = {
   };
   settingsStorage: "memory";
   checkedAt: string;
+  settings: {
+    maintenance: boolean;
+    announcement: { enabled: boolean; en: string; bn: string };
+    features: {
+      websiteBuilder: boolean;
+      aiAgent: boolean;
+      multiAi: boolean;
+      guestChat: boolean;
+    };
+    guestRateLimitPer10Min: number;
+  };
+  usage: {
+    countingSince: string;
+    rows: Array<{
+      key: string;
+      total: number;
+      today: number;
+      success: number;
+      failure: number;
+      successRate: number | null;
+      avgMs: number | null;
+    }>;
+  };
+  auditLog: Array<{ at: string; action: string; detail: string }>;
+  plans: Array<{
+    name: string;
+    price: string;
+    currency: string;
+    features: string[];
+  }>;
+  plansFromDatabase: boolean;
+  health: { version: string; startedAt: string; uptimeSeconds: number };
 };
 
 async function adminFetch(path: string, init?: RequestInit) {
@@ -79,11 +112,18 @@ export default function AdminPanelPage() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [annEn, setAnnEn] = useState("");
+  const [annBn, setAnnBn] = useState("");
+  const [guestLimit, setGuestLimit] = useState("");
 
   const loadOverview = useCallback(async () => {
     const result = await adminFetch("/api/admin/overview");
     if (result.ok) {
-      setOverview(result.data as unknown as Overview);
+      const data = result.data as unknown as Overview;
+      setOverview(data);
+      setAnnEn(data.settings?.announcement.en ?? "");
+      setAnnBn(data.settings?.announcement.bn ?? "");
+      setGuestLimit(String(data.settings?.guestRateLimitPer10Min ?? ""));
       setPhase("panel");
     } else if (result.status === 503) {
       setPhase("not-configured");
@@ -298,8 +338,8 @@ export default function AdminPanelPage() {
         <>
           <p className="rounded-md bg-muted p-3 text-sm" role="status">
             {t(
-              "Provider on/off and the default model are kept in server memory for now (no database yet), so they reset when the server restarts.",
-              "প্রোভাইডার চালু/বন্ধ আর default মডেল এখন server memory-তে থাকে (database এখনো নেই), তাই server restart হলে reset হয়ে যাবে।"
+              "Settings, usage counters and the audit log are kept in server memory for now (no database yet), so they reset when the server restarts.",
+              "Settings, ব্যবহারের হিসাব আর audit log এখন server memory-তে থাকে (database এখনো নেই), তাই server restart হলে reset হয়ে যাবে।"
             )}
           </p>
 
@@ -423,6 +463,318 @@ export default function AdminPanelPage() {
             <p className="text-xs text-muted-foreground">
               {t("Checked", "যাচাই")}: {when(overview.checkedAt)}
             </p>
+          </Card>
+
+
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold">
+              {t("Usage", "ব্যবহার")}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {t("Counting since", "গণনা শুরু")}:{" "}
+              {when(overview.usage.countingSince)} ·{" "}
+              {t(
+                "real requests only, resets on server restart",
+                "শুধু আসল request, server restart-এ reset"
+              )}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {overview.usage.rows.map(row => (
+                <Card key={row.key} className="min-w-0 space-y-1 p-4">
+                  <h3 className="font-semibold">
+                    {row.key === "chat"
+                      ? t("Chat messages", "চ্যাট বার্তা")
+                      : row.key === "websiteBuilder"
+                        ? t("Website builder", "ওয়েবসাইট বিল্ডার")
+                        : row.key === "aiAgent"
+                          ? t("AI Agent steps", "AI এজেন্ট ধাপ")
+                          : t("Model compare", "মডেল তুলনা")}
+                  </h3>
+                  <p className="text-sm">
+                    {t("Today", "আজ")}: {row.today} · {t("Total", "মোট")}:{" "}
+                    {row.total}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("Success", "সফল")}: {row.success} ·{" "}
+                    {t("Failed", "ব্যর্থ")}: {row.failure}
+                    {row.successRate !== null &&
+                      ` · ${t("Success rate", "সফলতার হার")}: ${row.successRate}%`}
+                    {row.avgMs !== null &&
+                      ` · ${t("Average time", "গড় সময়")}: ${(row.avgMs / 1000).toFixed(1)}s`}
+                  </p>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          <Card className="space-y-4 p-4">
+            <h2 className="font-semibold">
+              {t("Platform controls", "প্ল্যাটফর্ম নিয়ন্ত্রণ")}
+            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">
+                  {t("Maintenance mode", "রক্ষণাবেক্ষণ মোড")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "Users see a polite maintenance message; you can still open this panel.",
+                    "ব্যবহারকারীরা ভদ্র রক্ষণাবেক্ষণের বার্তা দেখবে; তুমি এই panel খুলতে পারবে।"
+                  )}
+                </p>
+              </div>
+              <Button
+                variant={overview.settings.maintenance ? "destructive" : "outline"}
+                size="sm"
+                className="min-h-11"
+                disabled={busy}
+                onClick={() =>
+                  void mutate("/api/admin/settings", {
+                    maintenance: !overview.settings.maintenance,
+                  })
+                }
+              >
+                {overview.settings.maintenance
+                  ? t("Turn off maintenance", "রক্ষণাবেক্ষণ বন্ধ করো")
+                  : t("Turn on maintenance", "রক্ষণাবেক্ষণ চালু করো")}
+              </Button>
+            </div>
+            <ul className="space-y-2">
+              {(
+                [
+                  ["guestChat", t("Guest chat", "অতিথি চ্যাট")],
+                  ["websiteBuilder", t("Website builder", "ওয়েবসাইট বিল্ডার")],
+                  ["aiAgent", t("AI Agent", "AI এজেন্ট")],
+                  ["multiAi", t("Model compare", "মডেল তুলনা")],
+                ] as const
+              ).map(([key, label]) => (
+                <li
+                  key={key}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span className="text-sm">{label}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11"
+                    disabled={busy}
+                    onClick={() =>
+                      void mutate("/api/admin/settings", {
+                        features: {
+                          [key]: !overview.settings.features[key],
+                        },
+                      })
+                    }
+                  >
+                    {overview.settings.features[key]
+                      ? t("On — turn off", "চালু — বন্ধ করো")
+                      : t("Off — turn on", "বন্ধ — চালু করো")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1 text-sm">
+                {t(
+                  "Guest chat limit (messages per 10 minutes, per visitor)",
+                  "অতিথি চ্যাট সীমা (প্রতি দর্শক, ১০ মিনিটে বার্তা)"
+                )}
+                <Input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={guestLimit}
+                  onChange={event => setGuestLimit(event.target.value)}
+                  className="mt-1 min-h-11"
+                />
+              </label>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={busy || !guestLimit}
+                onClick={() =>
+                  void mutate("/api/admin/settings", {
+                    guestRateLimitPer10Min: Number(guestLimit),
+                  })
+                }
+              >
+                {t("Save limit", "সীমা সেভ করো")}
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="space-y-3 p-4">
+            <h2 className="font-semibold">
+              {t("Announcement banner", "ঘোষণা ব্যানার")}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "Shown at the top of the site. Write both languages; users see their own.",
+                "সাইটের উপরে দেখাবে। দুই ভাষাতেই লেখো; ব্যবহারকারী নিজের ভাষাটা দেখবে।"
+              )}
+            </p>
+            <label className="block text-sm">
+              English
+              <Textarea
+                value={annEn}
+                maxLength={300}
+                onChange={event => setAnnEn(event.target.value)}
+                placeholder="e.g. FIDARAR Smart is now live!"
+                className="mt-1"
+              />
+            </label>
+            <label className="block text-sm">
+              বাংলা
+              <Textarea
+                value={annBn}
+                maxLength={300}
+                onChange={event => setAnnBn(event.target.value)}
+                placeholder="যেমন: FIDARAR Smart এখন চালু!"
+                className="mt-1"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                className="min-h-11"
+                disabled={busy || (!annEn.trim() && !annBn.trim())}
+                onClick={() =>
+                  void mutate("/api/admin/settings", {
+                    announcement: { enabled: true, en: annEn, bn: annBn },
+                  })
+                }
+              >
+                {t("Publish announcement", "ঘোষণা প্রকাশ করো")}
+              </Button>
+              {overview.settings.announcement.enabled && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={busy}
+                  onClick={() =>
+                    void mutate("/api/admin/settings", {
+                      announcement: { enabled: false, en: annEn, bn: annBn },
+                    })
+                  }
+                >
+                  {t("Hide announcement", "ঘোষণা লুকাও")}
+                </Button>
+              )}
+              <Badge
+                variant={
+                  overview.settings.announcement.enabled
+                    ? "default"
+                    : "secondary"
+                }
+                className="self-center"
+              >
+                {overview.settings.announcement.enabled
+                  ? t("Showing now", "এখন দেখাচ্ছে")
+                  : t("Hidden", "লুকানো")}
+              </Badge>
+            </div>
+          </Card>
+
+          <Card className="space-y-3 p-4">
+            <h2 className="font-semibold">{t("Plans and prices", "প্ল্যান ও দাম")}</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {overview.plans.map(plan => (
+                <div key={plan.name} className="min-w-0 rounded-md border p-3">
+                  <p className="font-semibold">{plan.name}</p>
+                  <p className="text-sm">
+                    ৳{plan.price}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      / {t("month", "মাস")}
+                    </span>
+                  </p>
+                  <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                    {plan.features.map(feature => (
+                      <li key={feature} className="break-words">
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {overview.plansFromDatabase
+                ? t(
+                    "Prices come from the database.",
+                    "দাম database থেকে আসছে।"
+                  )
+                : t(
+                    "Read-only for now: prices are fixed in code until the database is connected, then they can be edited safely.",
+                    "এখন read-only: database চালু না হওয়া পর্যন্ত দাম code-এ ঠিক করা, তারপর নিরাপদে বদলানো যাবে।"
+                  )}
+            </p>
+          </Card>
+
+          <Card className="space-y-3 p-4">
+            <h2 className="font-semibold">{t("System health", "সিস্টেমের অবস্থা")}</h2>
+            <p className="text-sm">
+              {t("Version", "সংস্করণ")}: {overview.health.version} ·{" "}
+              {t("Server started", "Server চালু")}:{" "}
+              {when(overview.health.startedAt)} · {t("Uptime", "চলমান সময়")}:{" "}
+              {Math.floor(overview.health.uptimeSeconds / 60)}{" "}
+              {t("minutes", "মিনিট")}
+            </p>
+          </Card>
+
+          <Card className="space-y-3 p-4">
+            <h2 className="font-semibold">{t("Audit log", "Audit log")}</h2>
+            {overview.auditLog.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  "No admin actions recorded since this server started.",
+                  "এই server চালু হওয়ার পর থেকে কোনো admin কাজ রেকর্ড হয়নি।"
+                )}
+              </p>
+            ) : (
+              <ul className="space-y-1.5 text-sm">
+                {overview.auditLog.slice(0, 30).map((entry, index) => (
+                  <li key={index} className="break-words">
+                    {when(entry.at)} — {entry.action}
+                    {entry.detail ? `: ${entry.detail}` : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="space-y-2 p-4">
+            <h2 className="font-semibold">
+              {t("Coming with the database", "Database চালু হলে আসবে")}
+            </h2>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              <li>
+                {t(
+                  "User list, search, ban/unban and plan changes per user",
+                  "ব্যবহারকারীর তালিকা, খোঁজা, ban/unban আর প্রতি ব্যবহারকারীর প্ল্যান বদল"
+                )}
+              </li>
+              <li>
+                {t(
+                  "Permanent usage history and cost reports",
+                  "স্থায়ী ব্যবহারের ইতিহাস ও খরচের report"
+                )}
+              </li>
+              <li>
+                {t(
+                  "API keys for developers, with per-key limits",
+                  "Developer-দের জন্য API key, প্রতি key-তে সীমাসহ"
+                )}
+              </li>
+              <li>
+                {t(
+                  "Settings, announcements and this audit log saved permanently",
+                  "Settings, ঘোষণা আর এই audit log স্থায়ীভাবে সেভ"
+                )}
+              </li>
+            </ul>
           </Card>
 
           <Card className="space-y-3 p-4">

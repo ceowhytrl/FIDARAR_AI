@@ -1,5 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import type { TrpcContext } from "../_core/context.js";
+import {
+  featureOffMessage,
+  getPlatformSettings,
+  maintenanceMessage,
+  type FeatureKey,
+} from "../platformState.js";
 
 /**
  * Small in-memory sliding-window rate guard for the restored public
@@ -46,6 +52,15 @@ export function clientKey(ctx: TrpcContext): string {
   return `ip:${ip}`;
 }
 
+const featureKeyFor = (feature: string): FeatureKey | null =>
+  feature === "website-builder"
+    ? "websiteBuilder"
+    : feature.startsWith("ai-agent")
+      ? "aiAgent"
+      : feature === "multi-ai"
+        ? "multiAi"
+        : null;
+
 export function guardFeature(
   ctx: TrpcContext,
   feature: string,
@@ -53,6 +68,20 @@ export function guardFeature(
   windowMs: number,
   language: "en" | "bn"
 ) {
+  const platform = getPlatformSettings();
+  if (platform.maintenance) {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: maintenanceMessage(language),
+    });
+  }
+  const key = featureKeyFor(feature);
+  if (key && !platform.features[key]) {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: featureOffMessage(language),
+    });
+  }
   if (!checkRateLimit(`${feature}:${clientKey(ctx)}`, limit, windowMs)) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",

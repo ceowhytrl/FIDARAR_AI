@@ -45,6 +45,7 @@ import PaymentHistoryPage from "./pages/PaymentHistoryPage";
 import PaymentMethodsPage from "./pages/PaymentMethodsPage";
 import TwoFAVerifyPage from "./pages/TwoFAVerifyPage";
 import { SettingsMenu } from "./components/SettingsMenu";
+import { PlatformBanner } from "./components/PlatformBanner";
 import { LanguageProvider, useLanguage } from "./contexts/LanguageContext";
 import TermsPage from "./pages/TermsPage";
 import WebsiteBuilderPage from "./pages/WebsiteBuilderPage";
@@ -183,6 +184,7 @@ function Shell() {
   const isAdmin = location === "/admin";
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
+      {!isAdmin && <PlatformBanner />}
       {!isAdmin && <Header />}
       <main className="flex-1">
         <Router />

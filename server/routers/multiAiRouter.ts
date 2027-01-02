@@ -8,6 +8,7 @@ import {
 } from "../_core/llm.js";
 import { answerText, guardFeature } from "./featureGuard.js";
 import { deductForOperation, isCreditsConfigured } from "../creditSystem.js";
+import { recordUsage } from "../platformState.js";
 
 /**
  * Model comparison: the same question answered side by side by the
@@ -122,6 +123,10 @@ export const multiAiRouter = router({
         })
       );
 
+      recordUsage(
+        "multiAi",
+        results.some(r => r.state === "live") ? "success" : "failure"
+      );
       return { mode: "live" as const, message: null, results };
     }),
 });
