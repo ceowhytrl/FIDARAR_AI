@@ -99,6 +99,13 @@
       "when": 1799000000000,
       "tag": "0013_plan_pricing_b",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1799100000000,
+      "tag": "0014_credit_tables",
+      "breakpoints": true
     }
   ]
 }

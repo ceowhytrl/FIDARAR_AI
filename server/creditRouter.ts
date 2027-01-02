@@ -202,7 +202,7 @@ export const creditRouter = router({
         tier: "pro",
         reason: "You're using 80%+ of your daily credits",
         benefit: "10x more credits (1000/day)",
-        price: 9.99,
+        price: 299,
       });
     }
 
@@ -211,18 +211,10 @@ export const creditRouter = router({
         tier: "premium",
         reason: "You're using 80%+ of your daily credits",
         benefit: "5x more credits (5000/day)",
-        price: 29.99,
+        price: 999,
       });
     }
 
-    if (credits.tier !== "enterprise" && percentageUsed > 90) {
-      recommendations.push({
-        tier: "enterprise",
-        reason: "You're using 90%+ of your daily credits",
-        benefit: "Unlimited credits",
-        price: 99.99,
-      });
-    }
 
     return {
       currentTier: credits.tier,

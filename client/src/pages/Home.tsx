@@ -9,6 +9,12 @@ import {
   Trophy,
   CreditCard,
   LayoutTemplate,
+  Globe,
+  Bot,
+  Scale,
+  Activity,
+  Coins,
+  LayoutDashboard,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -63,6 +69,60 @@ export default function Home() {
         "চ্যালেঞ্জে যোগ দিয়ে লিডারবোর্ডে এগিয়ে যাও।"
       ),
       href: "/challenges",
+    },
+    {
+      icon: Globe,
+      title: t("Websites", "ওয়েবসাইট"),
+      description: t(
+        "Describe a site and AI builds it for you.",
+        "বর্ণনা দাও, AI ওয়েবসাইট বানিয়ে দেবে।"
+      ),
+      href: "/website-builder",
+    },
+    {
+      icon: Bot,
+      title: t("AI Agent", "AI এজেন্ট"),
+      description: t(
+        "Give a task, watch it finish step by step.",
+        "কাজ দাও, ধাপে ধাপে শেষ হতে দেখো।"
+      ),
+      href: "/ai-agent",
+    },
+    {
+      icon: Scale,
+      title: t("Multi-AI", "মাল্টি-AI"),
+      description: t(
+        "Compare answers from every connected AI.",
+        "যুক্ত সব AI-এর উত্তর তুলনা করো।"
+      ),
+      href: "/multi-ai",
+    },
+    {
+      icon: Activity,
+      title: t("Status", "অবস্থা"),
+      description: t(
+        "Which AI models are live right now.",
+        "কোন AI মডেল এখন লাইভ আছে।"
+      ),
+      href: "/model-status",
+    },
+    {
+      icon: Coins,
+      title: t("Credits", "ক্রেডিট"),
+      description: t(
+        "Daily credits and what each feature costs.",
+        "দৈনিক ক্রেডিট আর ফিচারের খরচ।"
+      ),
+      href: "/credits",
+    },
+    {
+      icon: LayoutDashboard,
+      title: t("Dashboard", "ড্যাশবোর্ড"),
+      description: t(
+        "Your chats, usage, and account in one place.",
+        "তোমার চ্যাট, ব্যবহার আর অ্যাকাউন্ট এক জায়গায়।"
+      ),
+      href: "/dashboard",
     },
     {
       icon: CreditCard,

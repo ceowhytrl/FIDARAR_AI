@@ -71,6 +71,11 @@ import { creditRouter } from "./creditRouter.js";
 import { aiAnalyticsRouter } from "./aiAnalyticsRouter.js";
 import { analyticsRouter } from "./analyticsRouter.js";
 import { modelEnforcementRouter } from "./modelEnforcementRouter.js";
+import { websiteBuilderRouter } from "./routers/websiteBuilderRouter.js";
+import { aiAgentRouter } from "./routers/aiAgentRouter.js";
+import { multiAiRouter } from "./routers/multiAiRouter.js";
+import { modelStatusRouter } from "./routers/modelStatusRouter.js";
+import { creditDeductionRouter } from "./routers/creditDeductionRouter.js";
 
 const personalityPrompts: Record<string, string> = {
   friendly: "You are FIDARAR AI, a friendly and warm AI assistant by WHYTRL. Be conversational and approachable.",
@@ -99,6 +104,12 @@ export const appRouter = router({
   aiAnalytics: aiAnalyticsRouter,
   analytics: analyticsRouter,
   modelEnforcement: modelEnforcementRouter,
+  // Restored features (rebuilt without Manus)
+  websiteBuilder: websiteBuilderRouter,
+  aiAgent: aiAgentRouter,
+  multiAi: multiAiRouter,
+  modelStatus: modelStatusRouter,
+  creditDeduction: creditDeductionRouter,
 
   chat: router({
     createConversation: protectedProcedure

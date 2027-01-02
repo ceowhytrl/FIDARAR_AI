@@ -1001,3 +1001,42 @@ export const refunds = mysqlTable("refunds", {
 export type Refund = typeof refunds.$inferSelect;
 export type InsertRefund = typeof refunds.$inferInsert;
 
+
+/**
+ * Credit balance per user (restored credit-deduction feature).
+ * One row per user; balance resets to the tier's daily allowance.
+ * Plan message limits (premiumSubscriptions) stay the monthly guard —
+ * credits are the per-feature daily guard and do not replace them.
+ */
+export const userCredits = mysqlTable("userCredits", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  balance: int("balance").default(0).notNull(),
+  tier: mysqlEnum("tier", ["free", "pro", "premium"]).default("free").notNull(),
+  /** UTC date (YYYY-MM-DD) of the last daily reset. */
+  lastResetDate: varchar("lastResetDate", { length: 10 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type UserCredit = typeof userCredits.$inferSelect;
+export type InsertUserCredit = typeof userCredits.$inferInsert;
+
+/**
+ * Append-only credit ledger: every deduction, bonus and daily reset.
+ */
+export const creditTransactions = mysqlTable("creditTransactions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Signed: negative for deductions, positive for bonus/reset. */
+  amount: int("amount").notNull(),
+  type: mysqlEnum("type", ["deduction", "bonus", "reset"]).notNull(),
+  reason: varchar("reason", { length: 255 }).notNull(),
+  balanceAfter: int("balanceAfter").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  idxUserIdCreditTx: index("idx_userId_credit_tx").on(table.userId),
+}));
+
+export type CreditTransaction = typeof creditTransactions.$inferSelect;
+export type InsertCreditTransaction = typeof creditTransactions.$inferInsert;

@@ -13,6 +13,11 @@ import {
   Sun,
   LogOut,
   LogIn,
+  Globe,
+  Bot,
+  Scale,
+  Activity,
+  Coins,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
@@ -67,6 +72,31 @@ export const SettingsMenu: React.FC = () => {
       icon: Trophy,
       label: t("Challenges", "চ্যালেঞ্জ"),
       action: go("/challenges"),
+    },
+    {
+      icon: Globe,
+      label: t("Website Builder", "ওয়েবসাইট বিল্ডার"),
+      action: go("/website-builder"),
+    },
+    {
+      icon: Bot,
+      label: t("AI Agent", "AI এজেন্ট"),
+      action: go("/ai-agent"),
+    },
+    {
+      icon: Scale,
+      label: t("Multi-AI Compare", "মাল্টি-AI তুলনা"),
+      action: go("/multi-ai"),
+    },
+    {
+      icon: Activity,
+      label: t("Model Status", "মডেলের অবস্থা"),
+      action: go("/model-status"),
+    },
+    {
+      icon: Coins,
+      label: t("Credits", "ক্রেডিট"),
+      action: go("/credits"),
     },
     {
       icon: theme === "dark" ? Sun : Moon,

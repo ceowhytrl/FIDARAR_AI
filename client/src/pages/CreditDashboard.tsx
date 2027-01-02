@@ -234,7 +234,7 @@ export default function CreditDashboard() {
                 <CardHeader>
                   <div className="flex items-start justify-between">
                     <CardTitle className="text-white capitalize">{tier.tier}</CardTitle>
-                    <Badge className="bg-purple-600/20 text-purple-300">${tier.price}/month</Badge>
+                    <Badge className="bg-purple-600/20 text-purple-300">{tier.price === null ? "—" : `৳${tier.price}/month`}</Badge>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -305,7 +305,7 @@ export default function CreditDashboard() {
                       <p className="text-sm font-semibold text-green-300">{rec.benefit}</p>
                     </div>
                     <Button className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700">
-                      Upgrade to {rec.tier} - ${rec.price}/month
+                      Upgrade to {rec.tier} - ৳{rec.price}/month
                     </Button>
                   </CardContent>
                 </Card>

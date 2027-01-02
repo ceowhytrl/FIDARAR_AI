@@ -209,7 +209,137 @@ const normalizeToolChoice = (
   return toolChoice;
 };
 
-type AiProvider = { url: string; apiKey: string; model: string; name: string };
+export type ProviderId = "openai" | "gemini" | "groq" | "huggingface";
+
+type AiProvider = {
+  id: ProviderId | "forge";
+  url: string;
+  apiKey: string;
+  model: string;
+  name: string;
+};
+
+/**
+ * Every first-class provider FIDARAR AI can use, with the model it would
+ * run. `configured` only says whether a key exists on the server — the
+ * key itself never leaves this module.
+ */
+const PROVIDER_CATALOG: Array<{
+  id: ProviderId;
+  name: string;
+  url: string;
+  apiKey: () => string;
+  model: () => string;
+}> = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    url: "https://api.openai.com/v1/chat/completions",
+    apiKey: () => ENV.openAiApiKey,
+    model: () => ENV.aiModel || "gpt-4o-mini",
+  },
+  {
+    id: "gemini",
+    name: "Google Gemini",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    apiKey: () => ENV.geminiApiKey,
+    model: () => ENV.aiModel || "gemini-3.5-flash-lite",
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    apiKey: () => ENV.groqApiKey,
+    model: () => ENV.aiModel || "llama-3.3-70b-versatile",
+  },
+  {
+    id: "huggingface",
+    name: "Hugging Face",
+    url: "https://router.huggingface.co/v1/chat/completions",
+    apiKey: () =>
+      ENV.huggingFaceToken,
+    model: () =>
+      ENV.huggingFaceModel || "meta-llama/Llama-3.3-70B-Instruct:cheapest",
+  },
+];
+
+/**
+ * Last known outcome per provider, remembered in memory from real calls
+ * (chat, multi-AI, agent, website builder). Status pages read this
+ * instead of spending a paid call on every view. On serverless this is
+ * per-instance and resets on cold start — "unknown" is reported then,
+ * never a guessed "live".
+ */
+const providerOutcomes = new Map<
+  string,
+  { lastSuccessAt: string | null; lastFailureAt: string | null }
+>();
+
+function recordProviderOutcome(id: string, ok: boolean) {
+  const prev = providerOutcomes.get(id) ?? {
+    lastSuccessAt: null,
+    lastFailureAt: null,
+  };
+  const now = new Date().toISOString();
+  providerOutcomes.set(
+    id,
+    ok
+      ? { ...prev, lastSuccessAt: now }
+      : { ...prev, lastFailureAt: now }
+  );
+}
+
+export type ProviderStatus = {
+  id: ProviderId;
+  name: string;
+  model: string;
+  configured: boolean;
+  /** not-configured: no key. unknown: key set, no call yet this instance.
+   *  live: last real call succeeded. error: last real call failed. */
+  state: "not-configured" | "unknown" | "live" | "error";
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+};
+
+export function getProviderStatuses(): ProviderStatus[] {
+  return PROVIDER_CATALOG.map(entry => {
+    const configured = entry.apiKey().length > 0;
+    const outcome = providerOutcomes.get(entry.id);
+    const lastSuccessAt = outcome?.lastSuccessAt ?? null;
+    const lastFailureAt = outcome?.lastFailureAt ?? null;
+    let state: ProviderStatus["state"] = "not-configured";
+    if (configured) {
+      if (!lastSuccessAt && !lastFailureAt) state = "unknown";
+      else if (
+        lastSuccessAt &&
+        (!lastFailureAt || lastSuccessAt >= lastFailureAt)
+      )
+        state = "live";
+      else state = "error";
+    }
+    return {
+      id: entry.id,
+      name: entry.name,
+      model: entry.model(),
+      configured,
+      state,
+      lastSuccessAt,
+      lastFailureAt,
+    };
+  });
+}
+
+function providerById(id: ProviderId): AiProvider | null {
+  const entry = PROVIDER_CATALOG.find(item => item.id === id);
+  if (!entry || !entry.apiKey()) return null;
+  return {
+    id: entry.id,
+    url: entry.url,
+    apiKey: entry.apiKey(),
+    model: entry.model(),
+    name: entry.name,
+  };
+}
 
 /**
  * Pick a live AI provider from env keys, in order:
@@ -218,43 +348,14 @@ type AiProvider = { url: string; apiKey: string; model: string; name: string };
  * Returns null when no key is configured (demo mode).
  */
 const resolveProvider = (): AiProvider | null => {
-  if (ENV.openAiApiKey) {
-    return {
-      url: "https://api.openai.com/v1/chat/completions",
-      apiKey: ENV.openAiApiKey,
-      model: ENV.aiModel || "gpt-4o-mini",
-      name: "OpenAI",
-    };
-  }
-  if (ENV.geminiApiKey) {
-    return {
-      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      apiKey: ENV.geminiApiKey,
-      model: ENV.aiModel || "gemini-3.5-flash-lite",
-      name: "Google Gemini",
-    };
-  }
-  if (ENV.groqApiKey) {
-    return {
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      apiKey: ENV.groqApiKey,
-      model: ENV.aiModel || "llama-3.3-70b-versatile",
-      name: "Groq",
-    };
-  }
-  if (ENV.huggingFaceToken) {
-    return {
-      url: "https://router.huggingface.co/v1/chat/completions",
-      apiKey: ENV.huggingFaceToken,
-      model:
-        ENV.huggingFaceModel ||
-        "meta-llama/Llama-3.3-70B-Instruct:cheapest",
-      name: "Hugging Face",
-    };
+  for (const entry of PROVIDER_CATALOG) {
+    const provider = providerById(entry.id);
+    if (provider) return provider;
   }
   if (ENV.forgeApiKey) {
     const base = (ENV.forgeApiUrl || "https://forge.manus.im").replace(/\/$/, "");
     return {
+      id: "forge",
       url: `${base}/v1/chat/completions`,
       apiKey: ENV.forgeApiKey,
       model: ENV.aiModel || "gemini-2.5-flash",
@@ -340,6 +441,28 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   if (!provider) {
     throw new Error("AI is not configured yet");
   }
+  return invokeWithProvider(provider, params);
+}
+
+/**
+ * Call one specific configured provider (multi-AI comparison). Throws a
+ * user-safe error when that provider has no key or the call fails.
+ */
+export async function invokeLLMWithProvider(
+  id: ProviderId,
+  params: InvokeParams
+): Promise<InvokeResult> {
+  const provider = providerById(id);
+  if (!provider) {
+    throw new Error("AI provider is not configured");
+  }
+  return invokeWithProvider(provider, params);
+}
+
+async function invokeWithProvider(
+  provider: AiProvider,
+  params: InvokeParams
+): Promise<InvokeResult> {
 
   const {
     messages,
@@ -398,9 +521,11 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     console.error(
       `[AI] ${provider.name} request failed: ${response.status} ${errorText.slice(0, 500)}`
     );
+    recordProviderOutcome(provider.id, false);
     throw new Error("The AI service could not answer right now. Please try again.");
   }
 
+  recordProviderOutcome(provider.id, true);
   return (await response.json()) as InvokeResult;
 }
 
@@ -439,8 +564,10 @@ export async function* streamLLM(
     console.error(
       `[AI] ${provider.name} stream failed: ${response.status} ${errorText.slice(0, 500)}`
     );
+    recordProviderOutcome(provider.id, false);
     throw new Error("The AI service could not answer right now. Please try again.");
   }
+  recordProviderOutcome(provider.id, true);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

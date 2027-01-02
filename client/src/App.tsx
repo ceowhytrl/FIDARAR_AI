@@ -47,6 +47,11 @@ import TwoFAVerifyPage from "./pages/TwoFAVerifyPage";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { LanguageProvider, useLanguage } from "./contexts/LanguageContext";
 import TermsPage from "./pages/TermsPage";
+import WebsiteBuilderPage from "./pages/WebsiteBuilderPage";
+import AiAgentPage from "./pages/AiAgentPage";
+import MultiAiPage from "./pages/MultiAiPage";
+import ModelStatusPage from "./pages/ModelStatusPage";
+import CreditsPage from "./pages/CreditsPage";
 import PrivacyPage from "./pages/PrivacyPage";
 
 function ScrollToTop() {
@@ -115,6 +120,11 @@ function Router() {
       <Route path="/api-rate-limiting" component={APIRateLimitingDashboard} />
       <Route path="/dashboard-widgets" component={DashboardWidgets} />
       <Route path="/admin" component={AdminDashboard} />
+      <Route path="/website-builder" component={WebsiteBuilderPage} />
+      <Route path="/ai-agent" component={AiAgentPage} />
+      <Route path="/multi-ai" component={MultiAiPage} />
+      <Route path="/model-status" component={ModelStatusPage} />
+      <Route path="/credits" component={CreditsPage} />
       <Route path="/terms" component={TermsPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/404" component={NotFound} />
@@ -140,6 +150,16 @@ function Header() {
           <Link href="/chat">
             <span className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-accent">
               {t("Chat", "চ্যাট")}
+            </span>
+          </Link>
+          <Link href="/website-builder">
+            <span className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-accent">
+              {t("Websites", "ওয়েবসাইট")}
+            </span>
+          </Link>
+          <Link href="/ai-agent">
+            <span className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-accent">
+              {t("AI Agent", "AI এজেন্ট")}
             </span>
           </Link>
           <Link href="/payment">
