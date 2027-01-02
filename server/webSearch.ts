@@ -524,14 +524,20 @@ export function clearWebSearchCacheForTests() {
 
 /**
  * The sources block the SERVER appends to an answer (the model
- * cannot be trusted to cite). Max 3 links, duplicates removed.
- * Empty string when there are no results — no block, no
- * "own knowledge" line.
+ * cannot be trusted to cite). Max 3 links, duplicates removed —
+ * except YouTube results, where all 5 videos the model lists
+ * must keep their link. Empty string when there are no results —
+ * no block, no "own knowledge" line.
  */
 export function formatSourcesBlock(
   results: WebSearchResult[],
   language: "en" | "bn"
 ): string {
+  const maxLinks = results.some(
+    r => r.source === "YouTube" || /(^|\.)youtube\.com\/|youtu\.be\//i.test(r.url)
+  )
+    ? 5
+    : 3;
   const seen = new Set<string>();
   const lines: string[] = [];
   for (const result of results) {
@@ -540,7 +546,7 @@ export function formatSourcesBlock(
     seen.add(key);
     const title = result.title.replace(/[\[\]]/g, "").trim() || result.url;
     lines.push(`- [${title}](${result.url})`);
-    if (lines.length >= 3) break;
+    if (lines.length >= maxLinks) break;
   }
   if (lines.length === 0) return "";
   const label = language === "bn" ? "সূত্র:" : "Sources:";

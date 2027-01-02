@@ -83,17 +83,74 @@ export function extractYouTubeVideoId(message: string): string | null {
  * buildSearchQuery, then the YouTube-shaped filler removed so the
  * API searches for the topic, not for "ভিডিও দাও".
  */
+/**
+ * Request filler, removed token by token. Token matching matters:
+ * buildSearchQuery already strips a trailing "দাও", so a phrase
+ * pattern like "খুঁজে দাও" never matches and a lone "খুঁজে" used
+ * to survive into the query — YouTube then matched old videos
+ * whose titles contain "খুঁজে". English words match whole tokens
+ * only, so topics like "showcase" stay intact.
+ */
+const QUERY_FILLER = new Set([
+  // Bangla
+  "ইউটিউবে",
+  "ইউটিউব",
+  "ভিডিও",
+  "লিংক",
+  "খুঁজে",
+  "খোঁজ",
+  "দাও",
+  "দিন",
+  "দেখাও",
+  "শোনাও",
+  "দেখতে",
+  "শুনতে",
+  "চাই",
+  "আমাকে",
+  "একটা",
+  "একটি",
+  // English
+  "youtube",
+  "youtu.be",
+  "video",
+  "videos",
+  "link",
+  "find",
+  "search",
+  "show",
+  "me",
+  "give",
+  "watch",
+  "play",
+  "please",
+  "a",
+  "an",
+  "about",
+  "for",
+  "on",
+  "of",
+]);
+
 export function buildYouTubeQuery(message: string): string {
-  return buildSearchQuery(message)
-    .replace(/(ইউটিউবে|ইউটিউব|youtube|youtu\.be)/gi, " ")
-    .replace(/(ভিডিও|video|লিংক|link)/gi, " ")
-    .replace(
-      /(খুঁজে দাও|খুঁজে দিন|দেখতে চাই|শুনতে চাই|দেখাও|শোনাও|দাও|দিন|চাই|please|search|find|show|give|watch|play)/gi,
-      " "
-    )
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120);
+  const kept: string[] = [];
+  for (const token of buildSearchQuery(message).split(/\s+/)) {
+    const bare = token.replace(/[?।.,!]+$/u, "");
+    if (!bare) continue;
+    if (QUERY_FILLER.has(bare.toLowerCase())) {
+      // "ক্রিকেটের ভিডিও" → "ক্রিকেট": the possessive belonged to
+      // the removed word, and the bare topic searches better.
+      if (
+        (bare === "ভিডিও" || bare.toLowerCase() === "video") &&
+        kept.length > 0 &&
+        kept[kept.length - 1].endsWith("ের")
+      ) {
+        kept[kept.length - 1] = kept[kept.length - 1].slice(0, -2);
+      }
+      continue;
+    }
+    kept.push(bare);
+  }
+  return kept.join(" ").trim().slice(0, 120);
 }
 
 function decodeEntities(text: string): string {
@@ -272,8 +329,8 @@ export function formatYouTubeContext(
         ? "ব্যবহারকারী একটি YouTube link দিয়েছে; নিচে সেই ভিডিওর আসল title ও channel দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও। ভিডিওর ভেতরে কী আছে তা তুমি দেখতে পাও না — সেটা নিয়ে আন্দাজে কিছু বলো না। উত্তরের শেষে নিজে 'সূত্র:' block লিখো না — server নিজেই সূত্র যোগ করে দেয়।"
         : "The user shared a YouTube link; the video's real title and channel follow. Answer based on them. You cannot see inside the video — do not guess its contents. Do not write a 'Sources:' block yourself — the server appends the sources automatically."
       : bn
-        ? "নিচে YouTube search-এর আসল ফলাফল দেওয়া হলো। ভিডিওগুলো title ও channelসহ সাজিয়ে বলো যাতে ব্যবহারকারী বেছে নিতে পারে। শুধু এই ফলাফলের ভিডিওর কথাই বলো, নিজে কোনো video link বানিয়ো না। উত্তরের শেষে নিজে 'সূত্র:' block বা link লিখো না — server নিজেই সূত্র যোগ করে দেয়।"
-        : "Real YouTube search results follow. Present the videos with their titles and channels so the user can choose. Only mention videos from these results; never invent a video link. Do not write a 'Sources:' block or links yourself — the server appends the sources automatically.";
+        ? "নিচে YouTube search-এর আসল ফলাফল দেওয়া হলো। সবগুলো ভিডিওই title ও channelসহ তালিকায় রাখো যাতে ব্যবহারকারী বেছে নিতে পারে — যতগুলো ফলাফল, ততগুলোই, কোনোটা বাদ দিয়ো না। শুধু এই ফলাফলের ভিডিওর কথাই বলো, নিজে কোনো video link বানিয়ো না। উত্তরের শেষে নিজে 'সূত্র:' block বা link লিখো না — server নিজেই প্রতিটা ভিডিওর link সূত্রে যোগ করে দেয়।"
+        : "Real YouTube search results follow. List every video with its title and channel so the user can choose — as many as there are results, none omitted. Only mention videos from these results; never invent a video link. Do not write a 'Sources:' block or links yourself — the server appends a link for every video automatically.";
   return `${instruction}\n\n${lines.join("\n\n")}`;
 }
 

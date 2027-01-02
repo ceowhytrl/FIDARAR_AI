@@ -80,6 +80,18 @@ describe("server-side sources block", () => {
     expect(formatSourcesBlock(results, "en")).toContain("\n\nSources:\n");
   });
 
+  it("YouTube results keep all 5 video links", () => {
+    const videos: WebSearchResult[] = Array.from({ length: 5 }, (_, i) => ({
+      title: `ভিডিও ${i + 1}`,
+      url: `https://www.youtube.com/watch?v=video${i}000000`.slice(0, 43),
+      snippet: "চ্যানেল: X",
+      source: "YouTube",
+    }));
+    const bn = formatSourcesBlock(videos, "bn");
+    expect(bn.match(/^- \[/gm)).toHaveLength(5);
+    for (const v of videos) expect(bn).toContain(`(${v.url})`);
+  });
+
   it("no results means no block and no own-knowledge line", () => {
     expect(formatSourcesBlock([], "bn")).toBe("");
     expect(appendSources("উত্তর।", [], "bn")).toBe("উত্তর।");

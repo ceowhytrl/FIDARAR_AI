@@ -66,11 +66,40 @@ describe("YouTube link recognition", () => {
 });
 
 describe("query building", () => {
+  it("keeps only the topic: no ইউটিউব/ভিডিও/খুঁজে/দেখতে চাই filler", () => {
+    // Regression: buildSearchQuery strips the trailing "দাও"
+    // first, so "খুঁজে" used to survive and match old videos
+    // whose titles contain it.
+    expect(
+      buildYouTubeQuery("ইউটিউবে বাংলাদেশের ক্রিকেটের ভিডিও খুঁজে দাও")
+    ).toBe("বাংলাদেশের ক্রিকেট");
+    expect(buildYouTubeQuery("ইউটিউবে রবীন্দ্রসংগীতের ভিডিও খুঁজে দাও")).toBe(
+      "রবীন্দ্রসংগীত"
+    );
+    expect(buildYouTubeQuery("একটা ওয়াজ শুনতে চাই")).toBe("ওয়াজ");
+    expect(buildYouTubeQuery("ক্রিকেটের ভিডিও দেখতে চাই")).toBe("ক্রিকেট");
+  });
+
+  it("keeps only the topic in English: no youtube/video/find/show me", () => {
+    expect(buildYouTubeQuery("find me a video about Dhaka on youtube")).toBe(
+      "Dhaka"
+    );
+    expect(buildYouTubeQuery("show me a song video")).toBe("song");
+    expect(buildYouTubeQuery("search youtube for html tutorial")).toBe(
+      "html tutorial"
+    );
+    // Whole-token matching: topic words containing filler survive.
+    expect(buildYouTubeQuery("youtube video of showcase design")).toBe(
+      "showcase design"
+    );
+  });
+
   it("keeps the topic, drops filler and personal data", () => {
     const q = buildYouTubeQuery("ইউটিউবে রবীন্দ্রসংগীতের ভিডিও খুঁজে দাও");
-    expect(q).toContain("রবীন্দ্রসংগীতের");
+    expect(q).toContain("রবীন্দ্রসংগীত");
     expect(q).not.toContain("ইউটিউব");
     expect(q).not.toContain("ভিডিও");
+    expect(q).not.toContain("খুঁজে");
     const withPersonal = buildYouTubeQuery(
       "youtube video of my song, email test@example.com phone 01712345678"
     );
