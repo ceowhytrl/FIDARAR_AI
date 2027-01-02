@@ -48,6 +48,7 @@ export const aiAgentRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (/[\u0980-\u09FF]/.test(input.task)) input = { ...input, language: "bn" as const };
       guardFeature(ctx, "ai-agent-plan", 10, 10 * 60 * 1000, input.language);
       if (!isAiConfigured()) {
         return { ...notConfigured(input.language), steps: [] as string[] };
@@ -75,7 +76,7 @@ export const aiAgentRouter = router({
                 `Break the user's task into at most ${MAX_STEPS} concrete steps you can complete by thinking and writing (no web browsing, no code execution, no external tools).`,
                 "Reply with ONLY the steps, one per line, numbered. No introduction.",
                 input.language === "bn"
-                  ? "Write the steps in Bangla."
+                  ? "Write the steps ONLY in Bangla (বাংলা লিপিতে). No English sentences."
                   : "Write the steps in English.",
               ].join(" "),
             },
@@ -112,6 +113,7 @@ export const aiAgentRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (/[\u0980-\u09FF]/.test(input.task)) input = { ...input, language: "bn" as const };
       guardFeature(ctx, "ai-agent-step", 40, 10 * 60 * 1000, input.language);
       if (!isAiConfigured()) {
         return { ...notConfigured(input.language), result: null };
@@ -144,8 +146,8 @@ export const aiAgentRouter = router({
                 "You are the FIDARAR AI Agent by WHYTRL, working through a plan step by step.",
                 "Complete ONLY the current step, concretely and usefully. Do not claim to browse, run code, or use tools — you think and write.",
                 input.language === "bn"
-                  ? "Write in Bangla."
-                  : "Write in English.",
+                  ? "Write ONLY in Bangla (বাংলা লিপিতে), plain text, no markdown headings or asterisks. Do not repeat the step title."
+                  : "Write in English, plain text, no markdown headings or asterisks. Do not repeat the step title.",
               ].join(" "),
             },
             {

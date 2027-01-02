@@ -72,7 +72,7 @@ export default function AiAgentPage() {
         });
         if (!(step.mode === "live" && step.result) && !stopRef.current) {
           // One automatic retry — provider hiccups should not kill the run.
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          await new Promise(resolve => setTimeout(resolve, 6000));
           step = await stepMutation.mutateAsync({
             task: task.trim(),
             step: work[i].title,
@@ -84,7 +84,10 @@ export default function AiAgentPage() {
         }
         if (step.mode === "live" && step.result) {
           work[i].status = "done";
-          work[i].result = step.result.replace(/\*\*/g, "");
+          work[i].result = step.result
+            .replace(/^#{1,6}\s*/gm, "")
+            .replace(/\*\*/g, "")
+            .replace(/(^|\s)\*([^\*\n]+)\*/g, "$1$2");
           results.push(step.result);
         } else {
           // Mark this step failed but keep going with the remaining steps.
@@ -92,6 +95,9 @@ export default function AiAgentPage() {
           work[i].result = step.message;
         }
         setSteps([...work]);
+        if (i < work.length - 1 && !stopRef.current) {
+          await new Promise(resolve => setTimeout(resolve, 3000));
+        }
       }
       setMessage(
         work.some(step => step.status === "error")
