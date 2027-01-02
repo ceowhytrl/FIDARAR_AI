@@ -88,6 +88,7 @@ export const websiteBuilderRouter = router({
                 "Inline all CSS in a <style> tag and any JavaScript in a <script> tag. No external images, fonts, CDNs or links to files; use CSS shapes/gradients/emoji-free inline SVG for visuals.",
                 "Make it beautiful, responsive (mobile first), with a clear hero, sections, and a footer that says 'Made with FIDARAR AI by WHYTRL'.",
                 "Keep the whole file compact (under about 7 KB) so it fits one answer.",
+                "Default audience is Bangladesh: use Bangladeshi context, places and prices in taka (\u09F3) unless the user asks for another country or currency. Never use Indian rupees (\u20B9) by default.",
                 input.language === "bn"
                   ? "Write the website's visible text in Bangla."
                   : "Write the website's visible text in English.",

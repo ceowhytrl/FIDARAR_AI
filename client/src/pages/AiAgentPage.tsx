@@ -62,7 +62,7 @@ export default function AiAgentPage() {
         }
         work[i].status = "running";
         setSteps([...work]);
-        const step = await stepMutation.mutateAsync({
+        let step = await stepMutation.mutateAsync({
           task: task.trim(),
           step: work[i].title,
           stepIndex: i,
@@ -70,19 +70,37 @@ export default function AiAgentPage() {
           previousResults: results,
           language: lang,
         });
+        if (!(step.mode === "live" && step.result) && !stopRef.current) {
+          // One automatic retry — provider hiccups should not kill the run.
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          step = await stepMutation.mutateAsync({
+            task: task.trim(),
+            step: work[i].title,
+            stepIndex: i,
+            totalSteps: work.length,
+            previousResults: results,
+            language: lang,
+          });
+        }
         if (step.mode === "live" && step.result) {
           work[i].status = "done";
-          work[i].result = step.result;
+          work[i].result = step.result.replace(/\*\*/g, "");
           results.push(step.result);
         } else {
+          // Mark this step failed but keep going with the remaining steps.
           work[i].status = "error";
-          setSteps([...work]);
-          setMessage(step.message);
-          return;
+          work[i].result = step.message;
         }
         setSteps([...work]);
       }
-      setMessage(t("All steps finished.", "সব ধাপ শেষ হয়েছে।"));
+      setMessage(
+        work.some(step => step.status === "error")
+          ? t(
+              "Finished, but some steps could not be completed. You can run it again.",
+              "শেষ হয়েছে, তবে কিছু ধাপ সম্পূর্ণ হয়নি। আবার চালাতে পারো।"
+            )
+          : t("All steps finished.", "সব ধাপ শেষ হয়েছে।")
+      );
     } catch {
       setMessage(t("Something went wrong. Please try again.", "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করো।"));
     } finally {
