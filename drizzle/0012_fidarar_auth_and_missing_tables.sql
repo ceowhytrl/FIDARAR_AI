@@ -9,7 +9,7 @@ CREATE TABLE `aiModelUsage` (
 	`cost` decimal(10,6) NOT NULL DEFAULT '0',
 	`success` boolean NOT NULL DEFAULT true,
 	`errorMessage` text,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `aiModelUsage_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -24,9 +24,9 @@ CREATE TABLE `bkashTransactions` (
 	`planId` int,
 	`transactionReference` varchar(100),
 	`errorMessage` text,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`completedAt` timestamp,
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `bkashTransactions_id` PRIMARY KEY(`id`),
 	CONSTRAINT `bkashTransactions_bkashPaymentId_unique` UNIQUE(`bkashPaymentId`)
 );
@@ -41,7 +41,7 @@ CREATE TABLE `dailyModelTrend` (
 	`averageResponseTime` int NOT NULL DEFAULT 0,
 	`successCount` int NOT NULL DEFAULT 0,
 	`errorCount` int NOT NULL DEFAULT 0,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `dailyModelTrend_id` PRIMARY KEY(`id`),
 	CONSTRAINT `dailyModelTrend_model_date_unique` UNIQUE(`model`,`date`)
 );
@@ -53,7 +53,7 @@ CREATE TABLE `modelCostAnalysis` (
 	`totalTokensUsed` int NOT NULL DEFAULT 0,
 	`totalCost` decimal(15,6) NOT NULL DEFAULT '0',
 	`costEfficiency` decimal(5,2) DEFAULT '0',
-	`lastUpdated` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`lastUpdated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `modelCostAnalysis_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -65,8 +65,8 @@ CREATE TABLE `modelStatistics` (
 	`totalCost` decimal(15,6) NOT NULL DEFAULT '0',
 	`averageResponseTime` int NOT NULL DEFAULT 0,
 	`successRate` decimal(5,2) NOT NULL DEFAULT '100',
-	`lastUsed` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`lastUsed` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `modelStatistics_id` PRIMARY KEY(`id`),
 	CONSTRAINT `modelStatistics_model_unique` UNIQUE(`model`)
 );
@@ -82,9 +82,9 @@ CREATE TABLE `nagadTransactions` (
 	`planId` int,
 	`transactionReference` varchar(100),
 	`errorMessage` text,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`completedAt` timestamp,
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `nagadTransactions_id` PRIMARY KEY(`id`),
 	CONSTRAINT `nagadTransactions_nagadPaymentId_unique` UNIQUE(`nagadPaymentId`)
 );
@@ -99,10 +99,10 @@ CREATE TABLE `paymentHistory` (
 	`status` enum('pending','completed','failed','cancelled') NOT NULL DEFAULT 'pending',
 	`planId` int,
 	`description` text,
-	`metadata` json DEFAULT ('{}'),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`metadata` json DEFAULT '{}',
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`completedAt` timestamp,
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `paymentHistory_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -119,8 +119,8 @@ CREATE TABLE `paymentMethods` (
 	`accountNumber` varchar(50),
 	`accountHolder` varchar(255),
 	`stripePaymentMethodId` varchar(100),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `paymentMethods_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -132,12 +132,12 @@ CREATE TABLE `promptTemplates` (
 	`description` text,
 	`category` varchar(100) DEFAULT 'general',
 	`template` text NOT NULL,
-	`variables` json DEFAULT ('[]'),
+	`variables` json DEFAULT '[]',
 	`isPublic` boolean NOT NULL DEFAULT false,
 	`rating` decimal(3,2) DEFAULT '0',
 	`usageCount` int NOT NULL DEFAULT 0,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `promptTemplates_id` PRIMARY KEY(`id`),
 	CONSTRAINT `promptTemplates_templateId_unique` UNIQUE(`templateId`)
 );
@@ -150,8 +150,8 @@ CREATE TABLE `refunds` (
 	`reason` text,
 	`status` enum('pending','completed','failed') NOT NULL DEFAULT 'pending',
 	`processedAt` timestamp,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `refunds_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -166,9 +166,9 @@ CREATE TABLE `rocketTransactions` (
 	`planId` int,
 	`transactionReference` varchar(100),
 	`errorMessage` text,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`completedAt` timestamp,
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `rocketTransactions_id` PRIMARY KEY(`id`),
 	CONSTRAINT `rocketTransactions_rocketPaymentId_unique` UNIQUE(`rocketPaymentId`)
 );
@@ -181,7 +181,7 @@ CREATE TABLE `searchIndex` (
 	`keywords` text,
 	`content` text,
 	`relevanceScore` decimal(3,2) DEFAULT '0',
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `searchIndex_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -195,11 +195,11 @@ CREATE TABLE `stripeTransactions` (
 	`paymentMethod` varchar(50),
 	`planId` int,
 	`description` text,
-	`metadata` json DEFAULT ('{}'),
+	`metadata` json DEFAULT '{}',
 	`errorMessage` text,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`completedAt` timestamp,
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `stripeTransactions_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripeTransactions_stripePaymentIntentId_unique` UNIQUE(`stripePaymentIntentId`)
 );
@@ -212,7 +212,7 @@ CREATE TABLE `twoFAAttempts` (
 	`isValid` boolean NOT NULL DEFAULT false,
 	`ipAddress` varchar(50),
 	`userAgent` text,
-	`attemptedAt` timestamp NOT NULL DEFAULT (now()),
+	`attemptedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `twoFAAttempts_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -222,11 +222,11 @@ CREATE TABLE `user2FASettings` (
 	`isEnabled` boolean NOT NULL DEFAULT false,
 	`method` enum('totp','sms','email') NOT NULL DEFAULT 'totp',
 	`secret` varchar(255),
-	`backupCodes` json DEFAULT ('[]'),
+	`backupCodes` json DEFAULT '[]',
 	`phoneNumber` varchar(20),
 	`verifiedAt` timestamp,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `user2FASettings_id` PRIMARY KEY(`id`),
 	CONSTRAINT `user2FASettings_userId_unique` UNIQUE(`userId`)
 );
@@ -242,8 +242,8 @@ CREATE TABLE `userAnalytics` (
 	`engagementScore` decimal(5,2) DEFAULT '0',
 	`userPattern` varchar(50) DEFAULT 'new_user',
 	`churnRisk` boolean NOT NULL DEFAULT false,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `userAnalytics_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -253,8 +253,8 @@ CREATE TABLE `userModelPreferences` (
 	`model` varchar(50) NOT NULL,
 	`usageCount` int NOT NULL DEFAULT 0,
 	`totalCost` decimal(15,6) NOT NULL DEFAULT '0',
-	`lastUsed` timestamp NOT NULL DEFAULT (now()),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`lastUsed` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `userModelPreferences_id` PRIMARY KEY(`id`),
 	CONSTRAINT `userModelPreferences_userId_model_unique` UNIQUE(`userId`,`model`)
 );
@@ -268,8 +268,8 @@ CREATE TABLE `userPreferences` (
 	`borderRadius` varchar(50) DEFAULT 'medium',
 	`notifications` boolean NOT NULL DEFAULT true,
 	`emailNotifications` boolean NOT NULL DEFAULT true,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `userPreferences_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -288,8 +288,8 @@ CREATE TABLE `userQuotas` (
 	`collaborationsUsed` int NOT NULL DEFAULT 0,
 	`collaborationsLimit` int NOT NULL DEFAULT 0,
 	`resetDate` timestamp,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `userQuotas_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -300,10 +300,10 @@ CREATE TABLE `userUsageStats` (
 	`videoEditingMinutesThisMonth` int NOT NULL DEFAULT 0,
 	`imageGenerationThisMonth` int NOT NULL DEFAULT 0,
 	`totalCreditsUsed` int NOT NULL DEFAULT 0,
-	`lastResetDate` timestamp NOT NULL DEFAULT (now()),
-	`lastActivityDate` timestamp NOT NULL DEFAULT (now()),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`lastResetDate` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`lastActivityDate` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `userUsageStats_id` PRIMARY KEY(`id`),
 	CONSTRAINT `userUsageStats_userId_unique` UNIQUE(`userId`)
 );
@@ -316,7 +316,7 @@ ALTER TABLE `conversationShares` ADD `sharedWithUserId` int;--> statement-breakp
 ALTER TABLE `conversationShares` ADD `permission` varchar(50) DEFAULT 'view';--> statement-breakpoint
 ALTER TABLE `conversationShares` ADD `accessCount` int DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE `conversationShares` ADD `isPublic` boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE `conversationShares` ADD `updatedAt` timestamp DEFAULT (now()) NOT NULL ON UPDATE CURRENT_TIMESTAMP;--> statement-breakpoint
+ALTER TABLE `conversationShares` ADD `updatedAt` timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL ON UPDATE CURRENT_TIMESTAMP;--> statement-breakpoint
 ALTER TABLE `users` ADD `passwordHash` varchar(255);--> statement-breakpoint
 ALTER TABLE `conversationShares` ADD CONSTRAINT `conversationShares_shareId_unique` UNIQUE(`shareId`);--> statement-breakpoint
 ALTER TABLE `aiModelUsage` ADD CONSTRAINT `aiModelUsage_userId_users_id_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

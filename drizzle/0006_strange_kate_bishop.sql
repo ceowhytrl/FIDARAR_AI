@@ -3,7 +3,7 @@ CREATE TABLE `bookmarks` (
 	`userId` int NOT NULL,
 	`messageId` int NOT NULL,
 	`title` varchar(255),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `bookmarks_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -15,7 +15,7 @@ CREATE TABLE `fileUploads` (
 	`fileUrl` text NOT NULL,
 	`fileSize` int NOT NULL,
 	`mimeType` varchar(100) NOT NULL,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `fileUploads_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -23,7 +23,7 @@ CREATE TABLE `groupChatMembers` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`groupChatId` int NOT NULL,
 	`userId` int NOT NULL,
-	`joinedAt` timestamp NOT NULL DEFAULT (now()),
+	`joinedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `groupChatMembers_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -32,7 +32,7 @@ CREATE TABLE `groupChatMessages` (
 	`groupChatId` int NOT NULL,
 	`userId` int NOT NULL,
 	`content` text NOT NULL,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `groupChatMessages_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -42,8 +42,8 @@ CREATE TABLE `groupChats` (
 	`description` text,
 	`creatorId` int NOT NULL,
 	`isPublic` int NOT NULL DEFAULT 0,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `groupChats_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint

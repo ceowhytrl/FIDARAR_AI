@@ -3,7 +3,7 @@ CREATE TABLE `messageReactions` (
 	`messageId` int NOT NULL,
 	`userId` int NOT NULL,
 	`emoji` varchar(10) NOT NULL,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `messageReactions_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint

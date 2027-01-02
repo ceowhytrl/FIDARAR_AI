@@ -5,9 +5,9 @@ CREATE TABLE `premiumSubscriptions` (
 	`messageLimit` int NOT NULL DEFAULT 50,
 	`messagesUsed` int NOT NULL DEFAULT 0,
 	`customPromptAllowed` int NOT NULL DEFAULT 0,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`expiresAt` timestamp,
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `premiumSubscriptions_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint

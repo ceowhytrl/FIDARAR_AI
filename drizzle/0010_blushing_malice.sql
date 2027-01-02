@@ -3,8 +3,8 @@ CREATE TABLE `stripeCustomers` (
 	`userId` int NOT NULL,
 	`stripeCustomerId` varchar(100) NOT NULL,
 	`email` varchar(320) NOT NULL,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `stripeCustomers_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripeCustomers_userId_unique` UNIQUE(`userId`),
 	CONSTRAINT `stripeCustomers_stripeCustomerId_unique` UNIQUE(`stripeCustomerId`)
@@ -20,8 +20,8 @@ CREATE TABLE `stripeInvoices` (
 	`status` enum('draft','open','paid','uncollectible','void') NOT NULL,
 	`pdfUrl` text,
 	`hostedInvoiceUrl` text,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `stripeInvoices_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripeInvoices_stripeInvoiceId_unique` UNIQUE(`stripeInvoiceId`)
 );
@@ -33,9 +33,9 @@ CREATE TABLE `stripePaymentIntents` (
 	`amount` int NOT NULL,
 	`currency` varchar(10) NOT NULL DEFAULT 'usd',
 	`status` enum('requires_payment_method','requires_confirmation','requires_action','processing','requires_capture','canceled','succeeded') NOT NULL,
-	`metadata` json DEFAULT ('{}'),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`metadata` json DEFAULT '{}',
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `stripePaymentIntents_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripePaymentIntents_stripePaymentIntentId_unique` UNIQUE(`stripePaymentIntentId`)
 );
@@ -48,7 +48,7 @@ CREATE TABLE `stripePrices` (
 	`currency` varchar(10) NOT NULL DEFAULT 'usd',
 	`billingCycle` enum('one_time','month','year') NOT NULL,
 	`isActive` boolean NOT NULL DEFAULT true,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `stripePrices_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripePrices_stripePriceId_unique` UNIQUE(`stripePriceId`)
 );
@@ -60,9 +60,9 @@ CREATE TABLE `stripeProducts` (
 	`description` text,
 	`type` enum('product','subscription') NOT NULL,
 	`isActive` boolean NOT NULL DEFAULT true,
-	`metadata` json DEFAULT ('{}'),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`metadata` json DEFAULT '{}',
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `stripeProducts_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripeProducts_stripeProductId_unique` UNIQUE(`stripeProductId`)
 );
@@ -77,9 +77,9 @@ CREATE TABLE `stripeSubscriptions` (
 	`currentPeriodEnd` timestamp,
 	`cancelledAt` timestamp,
 	`endedAt` timestamp,
-	`metadata` json DEFAULT ('{}'),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`metadata` json DEFAULT '{}',
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `stripeSubscriptions_id` PRIMARY KEY(`id`),
 	CONSTRAINT `stripeSubscriptions_stripeSubscriptionId_unique` UNIQUE(`stripeSubscriptionId`)
 );

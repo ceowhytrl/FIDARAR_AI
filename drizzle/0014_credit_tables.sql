@@ -4,8 +4,8 @@ CREATE TABLE `userCredits` (
 	`balance` int DEFAULT 0 NOT NULL,
 	`tier` enum('free','pro','premium') DEFAULT 'free' NOT NULL,
 	`lastResetDate` varchar(10),
-	`createdAt` timestamp DEFAULT (now()) NOT NULL,
-	`updatedAt` timestamp DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP NOT NULL,
+	`createdAt` timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	`updatedAt` timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,
 	CONSTRAINT `userCredits_id` PRIMARY KEY(`id`),
 	CONSTRAINT `userCredits_userId_unique` UNIQUE(`userId`)
 );
@@ -17,7 +17,7 @@ CREATE TABLE `creditTransactions` (
 	`type` enum('deduction','bonus','reset') NOT NULL,
 	`reason` varchar(255) NOT NULL,
 	`balanceAfter` int NOT NULL,
-	`createdAt` timestamp DEFAULT (now()) NOT NULL,
+	`createdAt` timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
 	CONSTRAINT `creditTransactions_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint

@@ -2,7 +2,7 @@ CREATE TABLE `conversationShares` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`conversationId` int NOT NULL,
 	`shareToken` varchar(64) NOT NULL,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`expiresAt` timestamp,
 	CONSTRAINT `conversationShares_id` PRIMARY KEY(`id`),
 	CONSTRAINT `conversationShares_shareToken_unique` UNIQUE(`shareToken`)

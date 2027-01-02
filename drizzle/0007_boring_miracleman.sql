@@ -6,8 +6,8 @@ CREATE TABLE `userProfiles` (
 	`status` varchar(100),
 	`language` varchar(10) NOT NULL DEFAULT 'bn',
 	`theme` varchar(10) NOT NULL DEFAULT 'light',
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `userProfiles_id` PRIMARY KEY(`id`),
 	CONSTRAINT `userProfiles_userId_unique` UNIQUE(`userId`)
 );

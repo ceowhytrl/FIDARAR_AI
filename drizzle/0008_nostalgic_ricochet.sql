@@ -4,7 +4,7 @@ CREATE TABLE `chatTemplates` (
 	`title` varchar(255) NOT NULL,
 	`content` text NOT NULL,
 	`category` varchar(100),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `chatTemplates_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint

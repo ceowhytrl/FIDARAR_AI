@@ -2,7 +2,7 @@ CREATE TABLE `apiUsageMetrics` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`userId` int NOT NULL,
 	`endpoint` varchar(255) NOT NULL,
-	`timestamp` timestamp NOT NULL DEFAULT (now()),
+	`timestamp` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	`requests` int NOT NULL DEFAULT 0,
 	`successfulRequests` int NOT NULL DEFAULT 0,
 	`failedRequests` int NOT NULL DEFAULT 0,
@@ -14,7 +14,7 @@ CREATE TABLE `apiUsageMetrics` (
 	`throttled` int NOT NULL DEFAULT 0,
 	`bytes` bigint NOT NULL DEFAULT 0,
 	`cost` decimal(10,4) DEFAULT '0',
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `apiUsageMetrics_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -27,13 +27,13 @@ CREATE TABLE `auditLogs` (
 	`resourceType` varchar(100) NOT NULL,
 	`resourceId` varchar(255) NOT NULL,
 	`resourceName` varchar(255),
-	`details` json DEFAULT ('{}'),
+	`details` json DEFAULT '{}',
 	`ipAddress` varchar(45),
 	`userAgent` text,
 	`duration` int,
 	`errorMessage` text,
-	`changedFields` json DEFAULT ('{}'),
-	`timestamp` timestamp NOT NULL DEFAULT (now()),
+	`changedFields` json DEFAULT '{}',
+	`timestamp` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT `auditLogs_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
@@ -42,10 +42,10 @@ CREATE TABLE `dashboardLayouts` (
 	`userId` int NOT NULL,
 	`layoutId` varchar(100) NOT NULL,
 	`name` varchar(255) NOT NULL,
-	`widgets` json DEFAULT ('[]'),
+	`widgets` json DEFAULT '[]',
 	`isDefault` boolean NOT NULL DEFAULT false,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `dashboardLayouts_id` PRIMARY KEY(`id`),
 	CONSTRAINT `dashboardLayouts_layoutId_unique` UNIQUE(`layoutId`)
 );
@@ -61,17 +61,17 @@ CREATE TABLE `notificationDeliveries` (
 	`status` enum('pending','sent','failed','retrying','bounced') NOT NULL DEFAULT 'pending',
 	`attempts` int NOT NULL DEFAULT 0,
 	`lastAttemptAt` timestamp,
-	`metadata` json DEFAULT ('{}'),
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`metadata` json DEFAULT '{}',
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `notificationDeliveries_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
 CREATE TABLE `reportHistory` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`reportId` varchar(100) NOT NULL,
-	`generatedAt` timestamp NOT NULL DEFAULT (now()),
-	`data` json DEFAULT ('{}'),
+	`generatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`data` json DEFAULT '{}',
 	`status` enum('success','failed','partial') NOT NULL DEFAULT 'success',
 	`errorMessage` text,
 	CONSTRAINT `reportHistory_id` PRIMARY KEY(`id`)
@@ -84,15 +84,15 @@ CREATE TABLE `scheduledReports` (
 	`name` varchar(255) NOT NULL,
 	`reportType` enum('activity','revenue','performance','team','custom') NOT NULL,
 	`frequency` enum('once','daily','weekly','monthly','quarterly') NOT NULL,
-	`recipients` json DEFAULT ('[]'),
-	`metrics` json DEFAULT ('[]'),
-	`filters` json DEFAULT ('{}'),
+	`recipients` json DEFAULT '[]',
+	`metrics` json DEFAULT '[]',
+	`filters` json DEFAULT '{}',
 	`template` varchar(255),
 	`isActive` boolean NOT NULL DEFAULT true,
 	`lastGeneratedAt` timestamp,
 	`nextScheduledAt` timestamp,
-	`createdAt` timestamp NOT NULL DEFAULT (now()),
-	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	`createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	`updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	CONSTRAINT `scheduledReports_id` PRIMARY KEY(`id`),
 	CONSTRAINT `scheduledReports_reportId_unique` UNIQUE(`reportId`)
 );
