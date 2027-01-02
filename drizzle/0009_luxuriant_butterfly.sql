@@ -49,7 +49,7 @@ CREATE TABLE `subscriptionPlans` (
 	`price` decimal(10,2) NOT NULL,
 	`currency` varchar(10) NOT NULL DEFAULT 'BDT',
 	`billingCycle` enum('monthly','yearly') NOT NULL,
-	`features` json DEFAULT '[]',
+	`features` json,
 	`videoLimit` int DEFAULT 0,
 	`videoDuration` int DEFAULT 0,
 	`videoQuality` varchar(20) DEFAULT '480p',
