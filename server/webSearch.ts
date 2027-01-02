@@ -1,11 +1,17 @@
 /**
  * Free web-search grounding for FIDARAR AI chat.
  *
- * Sources (no API key): Wikipedia (বাংলা + English) and DuckDuckGo
- * Instant Answers. (Bing RSS was tested 2027-01-02 and returned
- * irrelevant results, so it is not used.) Each source is best-effort
- * with a short
- * timeout; a failing source is silently dropped so chat never breaks.
+ * Sources (no API key): Wikipedia (বাংলা + English), DuckDuckGo
+ * Instant Answers, and — for news questions — free RSS feeds from
+ * news outlets (BBC Bangla + Prothom Alo for Bangla; BBC World,
+ * Al Jazeera + Prothom Alo English for English). Feeds verified
+ * live 2027-01-02; rejected then: Daily Star (feed stale since
+ * 2022), Jugantor / Kaler Kantho / Samakal (403 bot block),
+ * Dhaka Tribune / Ittefaq (no feed, 404), Bing RSS (irrelevant).
+ * Facebook/YouTube live posts cannot be searched for free (their
+ * APIs need app review / quota keys), so they are not sources.
+ * Each source is best-effort with a short timeout; a failing
+ * source is silently dropped so chat never breaks.
  * When a paid grounding provider (e.g. Google Search grounding) is
  * added later, implement it as another source here — callers only use
  * shouldSearchWeb / searchWeb / formatSearchContext.
@@ -61,6 +67,18 @@ export function shouldSearchWeb(message: string): boolean {
   if (text.length < 4) return false;
   if (NO_SEARCH_PATTERNS.some(p => p.test(text))) return false;
   return SEARCH_PATTERNS.some(p => p.test(text));
+}
+
+/** News-intent signals: these questions get RSS headlines first. */
+const NEWS_PATTERNS: RegExp[] = [
+  /(খবর|সংবাদ|শিরোনাম|আজকের ঘটনা|সর্বশেষ আপডেট|ব্রেকিং)/,
+  /\b(news|headlines?|breaking|latest updates?|what happened today)\b/i,
+];
+
+export function isNewsQuestion(message: string): boolean {
+  const text = message.trim();
+  if (NO_SEARCH_PATTERNS.some(p => p.test(text))) return false;
+  return NEWS_PATTERNS.some(p => p.test(text));
 }
 
 /**
@@ -201,6 +219,182 @@ async function searchDuckDuckGo(
   return results;
 }
 
+/* ---------------- News RSS ---------------- */
+
+interface NewsFeed {
+  name: string;
+  url: string;
+}
+
+/** Verified working 2027-01-02 (see header for rejected feeds). */
+const NEWS_FEEDS: Record<"bn" | "en", NewsFeed[]> = {
+  bn: [
+    { name: "BBC News বাংলা", url: "https://feeds.bbci.co.uk/bengali/rss.xml" },
+    { name: "প্রথম আলো", url: "https://www.prothomalo.com/feed" },
+  ],
+  en: [
+    { name: "BBC News", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
+    { name: "Al Jazeera", url: "https://www.aljazeera.com/xml/rss/all.xml" },
+    { name: "Prothom Alo English", url: "https://en.prothomalo.com/feed" },
+  ],
+};
+
+const FEED_CACHE_TTL_MS = 5 * 60 * 1000;
+/** Prothom Alo's feed is ~0.5–1 MB; the first chunk has plenty. */
+const FEED_MAX_BYTES = 512 * 1024;
+const feedCache = new Map<string, { at: number; items: NewsItem[] }>();
+
+export interface NewsItem {
+  title: string;
+  snippet: string;
+  url: string;
+  source: string;
+  publishedAt: number; // epoch ms, 0 when the feed gives no date
+}
+
+function xmlTag(block: string, tag: string): string {
+  const match = block.match(
+    new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${tag}>`, "i")
+  );
+  return match ? stripHtml(match[1]) : "";
+}
+
+/** Minimal RSS 2.0 parser (no new dependency). Exported for tests. */
+export function parseRss(xml: string, sourceName: string): NewsItem[] {
+  const items: NewsItem[] = [];
+  for (const match of xml.matchAll(/<item[^>]*>([\s\S]*?)<\/item>/gi)) {
+    const block = match[1];
+    const title = xmlTag(block, "title");
+    const url = xmlTag(block, "link");
+    if (!title || !/^https?:\/\//i.test(url)) continue;
+    const description = xmlTag(block, "description");
+    const pubDate = xmlTag(block, "pubDate");
+    const publishedAt = pubDate ? Date.parse(pubDate) : NaN;
+    items.push({
+      title: title.slice(0, 200),
+      snippet: (description || title).slice(0, 300),
+      url,
+      source: sourceName,
+      publishedAt: Number.isNaN(publishedAt) ? 0 : publishedAt,
+    });
+  }
+  return items;
+}
+
+async function fetchFeedText(
+  url: string,
+  signal: AbortSignal
+): Promise<string> {
+  const res = await fetch(url, {
+    signal,
+    headers: {
+      "user-agent": USER_AGENT,
+      accept: "application/rss+xml, application/xml, text/xml",
+    },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.body) return (await res.text()).slice(0, FEED_MAX_BYTES);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    text += decoder.decode(value, { stream: true });
+    if (bytes >= FEED_MAX_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+  }
+  return text;
+}
+
+async function fetchFeed(
+  feed: NewsFeed,
+  signal: AbortSignal
+): Promise<NewsItem[]> {
+  const cached = feedCache.get(feed.url);
+  if (cached && Date.now() - cached.at < FEED_CACHE_TTL_MS) {
+    return cached.items;
+  }
+  const items = parseRss(await fetchFeedText(feed.url, signal), feed.name);
+  if (items.length > 0) feedCache.set(feed.url, { at: Date.now(), items });
+  return items;
+}
+
+/** Words that say "news" but are not the topic itself. */
+const NEWS_STOPWORDS = new Set([
+  "খবর", "সংবাদ", "শিরোনাম", "আজকের", "আজকে", "আজ", "সর্বশেষ", "সাম্প্রতিক",
+  "ঘটনা", "আপডেট", "ব্রেকিং", "কী", "কি", "কোনো", "বলো", "জানাও", "দাও",
+  "news", "headline", "headlines", "breaking", "latest", "update", "updates",
+  "today", "what", "happened", "the", "about", "tell", "give", "me",
+]);
+
+function newsKeywords(query: string): string[] {
+  return query
+    .toLowerCase()
+    // \p{M} keeps Bangla vowel signs (ি ে া) inside the word.
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(w => w.length >= 2 && !NEWS_STOPWORDS.has(w))
+    // Light Bangla stemming so "ক্রিকেটের খবর" matches a headline
+    // saying "ক্রিকেটে": drop common case suffixes.
+    .map(w => {
+      const stemmed = w.replace(/(গুলো|দের|ের|তে|কে|য়|টা|টি)$/u, "");
+      return stemmed.length >= 3 ? stemmed : w;
+    });
+}
+
+/**
+ * Recent headlines for a news question. Keyword matches in the
+ * headline rank first, then newest; a general "আজকের খবর" simply
+ * gets the latest headlines from each outlet.
+ */
+async function searchNews(
+  query: string,
+  language: "en" | "bn",
+  signalFor: () => AbortSignal
+): Promise<WebSearchResult[]> {
+  const feeds = NEWS_FEEDS[language];
+  const settled = await Promise.allSettled(
+    feeds.map(feed => fetchFeed(feed, signalFor()))
+  );
+  const keywords = newsKeywords(query);
+  const scored: Array<{ item: NewsItem; score: number }> = [];
+  for (const outcome of settled) {
+    if (outcome.status !== "fulfilled") continue;
+    const perFeed = outcome.value
+      .map(item => {
+        const title = item.title.toLowerCase();
+        const body = item.snippet.toLowerCase();
+        let score = 0;
+        for (const word of keywords) {
+          if (title.includes(word)) score += 2;
+          else if (body.includes(word)) score += 1;
+        }
+        return { item, score };
+      })
+      .sort(
+        (a, b) =>
+          b.score - a.score || b.item.publishedAt - a.item.publishedAt
+      )
+      .slice(0, 3);
+    scored.push(...perFeed);
+  }
+  scored.sort(
+    (a, b) => b.score - a.score || b.item.publishedAt - a.item.publishedAt
+  );
+  return scored.slice(0, 6).map(({ item }) => ({
+    title: item.title,
+    snippet: item.publishedAt
+      ? `(${new Date(item.publishedAt).toISOString().slice(0, 10)}) ${item.snippet}`
+      : item.snippet,
+    url: item.url,
+    source: item.source,
+  }));
+}
+
 export interface WebSearchOutcome {
   results: WebSearchResult[];
   /** Source names that returned at least one result. */
@@ -249,38 +443,52 @@ export async function searchWeb(
       : overall.signal;
   };
 
+  const newsQuestion = isNewsQuestion(rawMessage);
   const jobs: Array<Promise<WebSearchResult[]>> = [
     // Primary-language Wikipedia only: the other edition mostly
     // adds irrelevant hits for the same query.
     searchWikipedia(query, language, signalFor()),
     searchDuckDuckGo(query, signalFor()),
   ];
+  if (newsQuestion) {
+    jobs.unshift(searchNews(query, language, signalFor));
+  }
   const settled = await Promise.allSettled(jobs.map(j => withTimeout(j)));
   clearTimeout(overallTimer);
 
-  // Round-robin across sources so one noisy source cannot fill
-  // every slot; the model sees a mix and can judge relevance.
-  const lists = settled
-    .filter(
-      (o): o is PromiseFulfilledResult<WebSearchResult[]> =>
-        o.status === "fulfilled"
-    )
-    .map(o => o.value);
+  // Keep job order (news first when present) even if a job failed.
+  const lists = settled.map(o =>
+    o.status === "fulfilled" ? o.value : []
+  );
   const seen = new Set<string>();
   const results: WebSearchResult[] = [];
-  for (let i = 0; results.length < 6; i++) {
-    let added = false;
-    for (const list of lists) {
-      const result = list[i];
-      if (!result || !result.snippet) continue;
-      const key = result.url.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      results.push(result);
-      added = true;
-      if (results.length >= 6) break;
+  const take = (result: WebSearchResult | undefined) => {
+    if (!result || !result.snippet || results.length >= 6) return false;
+    const key = result.url.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    results.push(result);
+    return true;
+  };
+  if (newsQuestion && lists.length > 0) {
+    // Headlines lead (and fill the server সূত্র block); encyclopedia
+    // hits only top up when feeds return little.
+    for (const result of lists[0].slice(0, 5)) take(result);
+    for (const list of lists.slice(1)) {
+      for (const result of list) take(result);
     }
-    if (!added) break;
+    for (const result of lists[0].slice(5)) take(result);
+  } else {
+    // Round-robin across sources so one noisy source cannot fill
+    // every slot; the model sees a mix and can judge relevance.
+    for (let i = 0; results.length < 6; i++) {
+      let added = false;
+      for (const list of lists) {
+        if (take(list[i])) added = true;
+        if (results.length >= 6) break;
+      }
+      if (!added) break;
+    }
   }
 
   if (cache.size >= CACHE_MAX) cache.clear();
@@ -303,14 +511,15 @@ export function formatSearchContext(
   );
   const instruction =
     language === "bn"
-      ? "নিচে web search-এর ফলাফল দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও। উত্তরের শেষে নিজে 'সূত্র:' block বা source link লিখো না — server নিজেই সূত্র যোগ করে দেয়। 'সূত্র: নিজস্ব জ্ঞান' জাতীয় লাইনও কখনো লিখো না। ফলাফলে উত্তর না থাকলে নিজের জ্ঞান থেকে উত্তর দাও।"
-      : "Web search results follow. Answer based on them. Do NOT write a 'Sources:' block or source links yourself — the server appends the sources automatically. Never write a line like 'Source: own knowledge'. If the results do not contain the answer, answer from your own knowledge.";
+      ? "নিচে web search-এর ফলাফল দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও। ফলাফল খবরের headline হলে (তারিখসহ) সাম্প্রতিক খবরগুলো সহজভাবে সাজিয়ে বলো, পুরনো খবরকে আজকের বলে চালিয়ো না। উত্তরের শেষে নিজে 'সূত্র:' block বা source link লিখো না — server নিজেই সূত্র যোগ করে দেয়। 'সূত্র: নিজস্ব জ্ঞান' জাতীয় লাইনও কখনো লিখো না। ফলাফলে উত্তর না থাকলে নিজের জ্ঞান থেকে উত্তর দাও।"
+      : "Web search results follow. Answer based on them. If the results are news headlines (with dates), summarise the recent ones clearly and never present old news as today's. Do NOT write a 'Sources:' block or source links yourself — the server appends the sources automatically. Never write a line like 'Source: own knowledge'. If the results do not contain the answer, answer from your own knowledge.";
   return `${instruction}\n\n${lines.join("\n\n")}`;
 }
 
 /** Test helper. */
 export function clearWebSearchCacheForTests() {
   cache.clear();
+  feedCache.clear();
 }
 
 /**
