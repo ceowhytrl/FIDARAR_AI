@@ -157,7 +157,7 @@ export const appRouter = router({
           return {
             assistantMessage:
               appendSources(
-                demoReply(input.message),
+                search.directAnswer || demoReply(input.message),
                 search.results,
                 search.language
               ) + search.demoNote,
@@ -165,6 +165,16 @@ export const appRouter = router({
           };
         }
         const search = await groundingFor(input.message);
+        if (search.directAnswer) {
+          return {
+            assistantMessage: appendSources(
+              search.directAnswer,
+              search.results,
+              search.language
+            ),
+            mode: "live" as const,
+          };
+        }
         const searchContext = search.context;
         let response;
         try {
@@ -227,7 +237,7 @@ export const appRouter = router({
           const search = await groundingFor(input.message);
           const assistantMessage =
             appendSources(
-              demoReply(input.message),
+              search.directAnswer || demoReply(input.message),
               search.results,
               search.language
             ) + search.demoNote;
@@ -247,6 +257,19 @@ export const appRouter = router({
         }));
 
         const search = await groundingFor(input.message);
+        if (search.directAnswer) {
+          const assistantMessage = appendSources(
+            search.directAnswer,
+            search.results,
+            search.language
+          );
+          await addMessage(input.conversationId, "assistant", assistantMessage);
+          return {
+            userMessage: input.message,
+            assistantMessage,
+            mode: "live" as const,
+          };
+        }
         const searchContext = search.context;
         const response = await invokeLLM({
           messages: [

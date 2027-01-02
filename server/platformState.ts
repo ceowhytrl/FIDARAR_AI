@@ -21,7 +21,8 @@ export type UsageKey =
   | "aiAgent"
   | "multiAi"
   | "webSearch"
-  | "youtubeSearch";
+  | "youtubeSearch"
+  | "liveTools";
 
 export interface PlatformSettings {
   maintenance: boolean;
@@ -131,6 +132,7 @@ const usage: Record<UsageKey, UsageBucket> = {
   multiAi: freshBucket(),
   webSearch: freshBucket(),
   youtubeSearch: freshBucket(),
+  liveTools: freshBucket(),
 };
 
 function freshBucket(): UsageBucket {

@@ -211,8 +211,11 @@ export function registerChatStream(app: Express) {
           send({ type: "searching" })
         );
         fullText =
-          appendSources(fullText, grounding.results, language) +
-          grounding.demoNote;
+          appendSources(
+            grounding.directAnswer || fullText,
+            grounding.results,
+            language
+          ) + grounding.demoNote;
         // Chunk the demo reply so the UI streams the same way.
         for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
           if (abort.signal.aborted) break;
@@ -230,6 +233,20 @@ export function registerChatStream(app: Express) {
         );
         const searchContext = grounding.context;
         const searchResults = grounding.results;
+        if (grounding.directAnswer) {
+          // Live tool exact answer: no model needed.
+          fullText = appendSources(
+            grounding.directAnswer,
+            searchResults,
+            language
+          );
+          for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
+            if (abort.signal.aborted) break;
+            send({ type: "delta", text: chunk });
+          }
+          recordUsage("chat", "success", Date.now() - chatStartedAt);
+          send({ type: "done", mode: "live" });
+        } else {
         // Hold back the tail while streaming: if the model writes
         // its own সূত্র/Sources block anyway, it must not reach the
         // user — the server appends the real sources at the end.
@@ -272,6 +289,7 @@ export function registerChatStream(app: Express) {
         }
         recordUsage("chat", "success", Date.now() - chatStartedAt);
         send({ type: "done", mode: "live" });
+        }
       }
       }
       if (conversationId && fullText && !abort.signal.aborted) {

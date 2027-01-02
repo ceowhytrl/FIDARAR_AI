@@ -499,7 +499,12 @@ export default function AdminPanelPage() {
                             ? t("Web searches", "ওয়েব সার্চ")
                             : row.key === "youtubeSearch"
                               ? t("YouTube searches", "YouTube সার্চ")
-                              : t("Model compare", "মডেল তুলনা")}
+                              : row.key === "liveTools"
+                                ? t(
+                                    "Live tools (weather/currency/prayer/calculator)",
+                                    "Live tools (আবহাওয়া/মুদ্রা/নামাজ/হিসাব)"
+                                  )
+                                : t("Model compare", "মডেল তুলনা")}
                   </h3>
                   <p className="text-sm">
                     {t("Today", "আজ")}: {row.today} · {t("Total", "মোট")}:{" "}

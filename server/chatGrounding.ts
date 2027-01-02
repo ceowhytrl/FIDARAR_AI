@@ -21,6 +21,7 @@ import {
   shouldSearchWeb,
   type WebSearchResult,
 } from "./webSearch.js";
+import { detectLiveTool, liveToolAnswer } from "./liveTools.js";
 import {
   extractYouTubeVideoId,
   fetchYouTubeLinkInfo,
@@ -42,6 +43,12 @@ export interface ChatGrounding {
    * (e.g. YouTube search not enabled yet). "" when not needed.
    */
   demoNote: string;
+  /**
+   * Ready-made exact answer from a live tool (weather, currency,
+   * prayer times, calculator). When set, callers send it as-is
+   * (plus the সূত্র block) instead of asking the model.
+   */
+  directAnswer: string;
 }
 
 export async function groundingFor(
@@ -50,7 +57,13 @@ export async function groundingFor(
 ): Promise<ChatGrounding> {
   const language: "en" | "bn" = /[\u0980-\u09FF]/.test(message) ? "bn" : "en";
   const features = getPlatformSettings().features;
-  const none: ChatGrounding = { context: "", results: [], language, demoNote: "" };
+  const none: ChatGrounding = {
+    context: "",
+    results: [],
+    language,
+    demoNote: "",
+    directAnswer: "",
+  };
 
   // 1. A pasted YouTube link: identify the video (oEmbed, no key).
   const videoId = extractYouTubeVideoId(message);
@@ -69,12 +82,36 @@ export async function groundingFor(
         results: [info],
         language,
         demoNote: "",
+        directAnswer: "",
       };
     }
     // Unavailable/private video: fall through to normal handling.
   }
 
-  // 2. A YouTube-shaped request.
+  // 2. Live tools: weather, currency, prayer times, calculator —
+  // exact data, answered by the server, never guessed by the model.
+  if (detectLiveTool(message)) {
+    onSearching?.();
+    const startedAt = Date.now();
+    const tool = await liveToolAnswer(message, language).catch(() => null);
+    recordUsage(
+      "liveTools",
+      tool ? "success" : "failure",
+      Date.now() - startedAt
+    );
+    if (tool) {
+      return {
+        context: "",
+        results: tool.results,
+        language,
+        demoNote: "",
+        directAnswer: tool.answer,
+      };
+    }
+    // Data unavailable: fall through to normal grounding.
+  }
+
+  // 3. A YouTube-shaped request.
   if (isYouTubeQuestion(message)) {
     if (!features.youtubeSearch) {
       return {
@@ -82,6 +119,7 @@ export async function groundingFor(
         results: [],
         language,
         demoNote: youTubeDemoNote(language, "switched-off"),
+        directAnswer: "",
       };
     }
     if (!isYouTubeConfigured()) {
@@ -90,6 +128,7 @@ export async function groundingFor(
         results: [],
         language,
         demoNote: youTubeDemoNote(language, "not-configured"),
+        directAnswer: "",
       };
     }
     onSearching?.();
@@ -106,6 +145,7 @@ export async function groundingFor(
         results: [],
         language,
         demoNote: youTubeDemoNote(language, "no-results"),
+        directAnswer: "",
       };
     }
     return {
@@ -113,10 +153,11 @@ export async function groundingFor(
       results,
       language,
       demoNote: "",
+      directAnswer: "",
     };
   }
 
-  // 3. Factual / current question: free web search.
+  // 4. Factual / current question: free web search.
   if (!features.webSearch || !shouldSearchWeb(message)) return none;
   onSearching?.();
   const startedAt = Date.now();
@@ -131,5 +172,6 @@ export async function groundingFor(
     results: outcome?.results ?? [],
     language,
     demoNote: "",
+    directAnswer: "",
   };
 }
