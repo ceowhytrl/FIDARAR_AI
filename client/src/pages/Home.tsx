@@ -30,7 +30,7 @@ export default function Home() {
     },
     {
       icon: LayoutTemplate,
-      title: t("Chat templates", "চ্যাট টেমপ্লেট"),
+      title: t("Templates", "টেমপ্লেট"),
       description: t(
         "Reusable prompts for study, writing, and work.",
         "পড়াশোনা, লেখা আর কাজের জন্য তৈরি প্রম্পট।"
@@ -126,9 +126,14 @@ export default function Home() {
           const Icon = feature.icon;
           return (
             <Link key={feature.title} href={feature.href} className="min-w-0">
-              <Card className="h-full min-w-0 cursor-pointer space-y-1.5 overflow-hidden p-2.5 transition-colors hover:bg-accent sm:space-y-2 sm:p-5">
+              <Card className="h-full min-w-0 cursor-pointer space-y-1.5 overflow-hidden p-2 transition-colors hover:bg-accent sm:space-y-2 sm:p-5">
                 <Icon className="h-5 w-5 text-primary sm:h-7 sm:w-7" />
-                <h2 className="text-[11px] font-semibold leading-tight tracking-tight sm:text-base">{feature.title}</h2>
+                <h2
+                  className="font-semibold leading-tight tracking-tight sm:text-base"
+                  style={{ fontSize: "clamp(10px, 2.7vw, 14px)" }}
+                >
+                  {feature.title}
+                </h2>
                 <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">
                   {feature.description}
                 </p>
