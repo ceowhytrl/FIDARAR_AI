@@ -118,7 +118,7 @@ describe("admin settings API", () => {
     expect(overview.settings.maintenance).toBe(true);
     expect(overview.auditLog.some(e => e.action === "login")).toBe(true);
     expect(overview.auditLog.some(e => e.action === "settings")).toBe(true);
-    expect(overview.usage.rows.length).toBe(5);
+    expect(overview.usage.rows.length).toBe(6);
     expect(overview.plans.map(p => p.price)).toContain("299");
 
     // Guest chat gets the polite maintenance message (no provider names).

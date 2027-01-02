@@ -13,13 +13,15 @@ export type FeatureKey =
   | "aiAgent"
   | "multiAi"
   | "guestChat"
-  | "webSearch";
+  | "webSearch"
+  | "youtubeSearch";
 export type UsageKey =
   | "chat"
   | "websiteBuilder"
   | "aiAgent"
   | "multiAi"
-  | "webSearch";
+  | "webSearch"
+  | "youtubeSearch";
 
 export interface PlatformSettings {
   maintenance: boolean;
@@ -38,6 +40,7 @@ const settings: PlatformSettings = {
     multiAi: true,
     guestChat: true,
     webSearch: true,
+    youtubeSearch: true,
   },
   guestRateLimitPer10Min: 30,
 };
@@ -127,6 +130,7 @@ const usage: Record<UsageKey, UsageBucket> = {
   aiAgent: freshBucket(),
   multiAi: freshBucket(),
   webSearch: freshBucket(),
+  youtubeSearch: freshBucket(),
 };
 
 function freshBucket(): UsageBucket {
@@ -220,6 +224,7 @@ export function resetPlatformStateForTests() {
     multiAi: true,
     guestChat: true,
     webSearch: true,
+    youtubeSearch: true,
   };
   settings.guestRateLimitPer10Min = 30;
   for (const key of Object.keys(usage) as UsageKey[]) usage[key] = freshBucket();

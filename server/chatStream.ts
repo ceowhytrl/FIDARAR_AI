@@ -17,13 +17,8 @@ import {
 } from "./platformState.js";
 import { checkRateLimit } from "./routers/featureGuard.js";
 import { fidararSystemPrompt } from "./fidararPrompt.js";
-import {
-  appendSources,
-  formatSearchContext,
-  searchWeb,
-  shouldSearchWeb,
-  type WebSearchResult,
-} from "./webSearch.js";
+import { appendSources } from "./webSearch.js";
+import { groundingFor } from "./chatGrounding.js";
 import { dateTimeAnswer } from "./dateAnswer.js";
 import {
   addMessage,
@@ -210,20 +205,14 @@ export function registerChatStream(app: Express) {
         });
       } else if (!isAiConfigured()) {
         fullText = demoReply(message);
-        // Even in demo mode, factual questions get real source links.
-        if (platform.features.webSearch && shouldSearchWeb(message)) {
-          send({ type: "searching" });
-          const searchStartedAt = Date.now();
-          const outcome = await searchWeb(message, language).catch(() => null);
-          recordUsage(
-            "webSearch",
-            outcome && outcome.results.length > 0 ? "success" : "failure",
-            Date.now() - searchStartedAt
-          );
-          if (outcome) {
-            fullText = appendSources(fullText, outcome.results, language);
-          }
-        }
+        // Even in demo mode, factual/YouTube questions get real
+        // source links (or an honest not-enabled note).
+        const grounding = await groundingFor(message, () =>
+          send({ type: "searching" })
+        );
+        fullText =
+          appendSources(fullText, grounding.results, language) +
+          grounding.demoNote;
         // Chunk the demo reply so the UI streams the same way.
         for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
           if (abort.signal.aborted) break;
@@ -235,25 +224,12 @@ export function registerChatStream(app: Express) {
         const llmHistory = savedHistory
           ? savedHistory
           : [...(history ?? []), { role: "user" as const, content: message }];
-        // Web-search grounding for factual / current questions.
-        let searchContext = "";
-        let searchResults: WebSearchResult[] = [];
-        if (platform.features.webSearch && shouldSearchWeb(message)) {
-          send({ type: "searching" });
-          const searchStartedAt = Date.now();
-          const outcome = await searchWeb(message, language).catch(
-            () => null
-          );
-          recordUsage(
-            "webSearch",
-            outcome && outcome.results.length > 0 ? "success" : "failure",
-            Date.now() - searchStartedAt
-          );
-          if (outcome) {
-            searchResults = outcome.results;
-            searchContext = formatSearchContext(outcome.results, language);
-          }
-        }
+        // Grounding: YouTube link/search or web search, by intent.
+        const grounding = await groundingFor(message, () =>
+          send({ type: "searching" })
+        );
+        const searchContext = grounding.context;
+        const searchResults = grounding.results;
         // Hold back the tail while streaming: if the model writes
         // its own সূত্র/Sources block anyway, it must not reach the
         // user — the server appends the real sources at the end.

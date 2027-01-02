@@ -52,6 +52,7 @@ type Overview = {
     auth: boolean;
     payments: boolean;
     credits: boolean;
+    youtubeSearch: boolean;
   };
   settingsStorage: "memory";
   checkedAt: string;
@@ -64,6 +65,7 @@ type Overview = {
       multiAi: boolean;
       guestChat: boolean;
       webSearch: boolean;
+      youtubeSearch: boolean;
     };
     guestRateLimitPer10Min: number;
   };
@@ -444,6 +446,10 @@ export default function AdminPanelPage() {
                   ["auth", t("Accounts / login", "অ্যাকাউন্ট / লগ ইন")],
                   ["payments", t("Payments", "পেমেন্ট")],
                   ["credits", t("Credits", "ক্রেডিট")],
+                  [
+                    "youtubeSearch",
+                    t("YouTube search (API key)", "YouTube সার্চ (API key)"),
+                  ],
                 ] as const
               ).map(([key, label]) => (
                 <li
@@ -491,7 +497,9 @@ export default function AdminPanelPage() {
                           ? t("AI Agent steps", "AI এজেন্ট ধাপ")
                           : row.key === "webSearch"
                             ? t("Web searches", "ওয়েব সার্চ")
-                            : t("Model compare", "মডেল তুলনা")}
+                            : row.key === "youtubeSearch"
+                              ? t("YouTube searches", "YouTube সার্চ")
+                              : t("Model compare", "মডেল তুলনা")}
                   </h3>
                   <p className="text-sm">
                     {t("Today", "আজ")}: {row.today} · {t("Total", "মোট")}:{" "}
@@ -550,6 +558,10 @@ export default function AdminPanelPage() {
                   ["aiAgent", t("AI Agent", "AI এজেন্ট")],
                   ["multiAi", t("Model compare", "মডেল তুলনা")],
                   ["webSearch", t("Web search in chat", "চ্যাটে ওয়েব সার্চ")],
+                  [
+                    "youtubeSearch",
+                    t("YouTube search in chat", "চ্যাটে YouTube সার্চ"),
+                  ],
                 ] as const
               ).map(([key, label]) => (
                 <li

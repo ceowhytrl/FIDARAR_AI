@@ -54,43 +54,9 @@ import { sslcommerzPaymentRouter } from "./sslcommerzPaymentRouter.js";
 import { refundRouter } from "./refundRouter.js";
 import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm.js";
 import { fidararSystemPrompt } from "./fidararPrompt.js";
-import {
-  appendSources,
-  formatSearchContext,
-  searchWeb,
-  shouldSearchWeb,
-  type WebSearchResult,
-} from "./webSearch.js";
+import { appendSources } from "./webSearch.js";
+import { groundingFor } from "./chatGrounding.js";
 import { dateTimeAnswer } from "./dateAnswer.js";
-import { getPlatformSettings, recordUsage } from "./platformState.js";
-
-/**
- * Web-search grounding for factual questions: context for the
- * model plus the results, so the server (not the model) appends
- * the সূত্র/Sources block to the final answer.
- */
-async function searchFor(message: string): Promise<{
-  context: string;
-  results: WebSearchResult[];
-  language: "en" | "bn";
-}> {
-  const language: "en" | "bn" = /[\u0980-\u09FF]/.test(message) ? "bn" : "en";
-  if (!getPlatformSettings().features.webSearch || !shouldSearchWeb(message)) {
-    return { context: "", results: [], language };
-  }
-  const startedAt = Date.now();
-  const outcome = await searchWeb(message, language).catch(() => null);
-  recordUsage(
-    "webSearch",
-    outcome && outcome.results.length > 0 ? "success" : "failure",
-    Date.now() - startedAt
-  );
-  return {
-    context: outcome ? formatSearchContext(outcome.results, language) : "",
-    results: outcome?.results ?? [],
-    language,
-  };
-}
 import { TRPCError } from "@trpc/server";
 import { isPaymentConfigured } from "./_core/env.js";
 import { aiModelsRouter } from "./aiModelsRouter.js";
@@ -187,17 +153,18 @@ export const appRouter = router({
           return { assistantMessage: deterministic, mode: "live" as const };
         }
         if (!isAiConfigured()) {
-          const search = await searchFor(input.message);
+          const search = await groundingFor(input.message);
           return {
-            assistantMessage: appendSources(
-              demoReply(input.message),
-              search.results,
-              search.language
-            ),
+            assistantMessage:
+              appendSources(
+                demoReply(input.message),
+                search.results,
+                search.language
+              ) + search.demoNote,
             mode: "demo" as const,
           };
         }
-        const search = await searchFor(input.message);
+        const search = await groundingFor(input.message);
         const searchContext = search.context;
         let response;
         try {
@@ -257,12 +224,13 @@ export const appRouter = router({
         }
 
         if (!isAiConfigured()) {
-          const search = await searchFor(input.message);
-          const assistantMessage = appendSources(
-            demoReply(input.message),
-            search.results,
-            search.language
-          );
+          const search = await groundingFor(input.message);
+          const assistantMessage =
+            appendSources(
+              demoReply(input.message),
+              search.results,
+              search.language
+            ) + search.demoNote;
           await addMessage(input.conversationId, "assistant", assistantMessage);
           return {
             userMessage: input.message,
@@ -278,7 +246,7 @@ export const appRouter = router({
           content: msg.content,
         }));
 
-        const search = await searchFor(input.message);
+        const search = await groundingFor(input.message);
         const searchContext = search.context;
         const response = await invokeLLM({
           messages: [

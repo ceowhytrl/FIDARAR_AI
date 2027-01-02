@@ -22,6 +22,7 @@ import {
   updatePlatformSettings,
 } from "./platformState.js";
 import { getSubscriptionPlans } from "./sslcommerz.js";
+import { isYouTubeConfigured } from "./youtubeSearch.js";
 
 /**
  * Admin Panel API — completely separate from the user chat.
@@ -199,6 +200,8 @@ export function registerAdminPanel(app: Express) {
         auth: isAuthConfigured(),
         payments: isPaymentConfigured(),
         credits: isCreditsConfigured(),
+        // Key present or not — the key itself never leaves the server.
+        youtubeSearch: isYouTubeConfigured(),
       },
       settings: getPlatformSettings(),
       usage: getUsageOverview(),
@@ -242,6 +245,7 @@ export function registerAdminPanel(app: Express) {
             multiAi: z.boolean().optional(),
             guestChat: z.boolean().optional(),
             webSearch: z.boolean().optional(),
+            youtubeSearch: z.boolean().optional(),
           })
           .optional(),
         guestRateLimitPer10Min: z.number().int().min(1).max(500).optional(),
