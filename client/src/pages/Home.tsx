@@ -115,7 +115,13 @@ export default function Home() {
         <DemoChat />
       </section>
 
-      <section className="grid grid-cols-3 gap-2 sm:gap-4">
+      <section
+        className="grid grid-cols-3 gap-2 sm:gap-4"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+        }}
+      >
         {features.map(feature => {
           const Icon = feature.icon;
           return (
