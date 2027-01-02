@@ -128,7 +128,7 @@ export default function Home() {
             <Link key={feature.title} href={feature.href} className="min-w-0">
               <Card className="h-full min-w-0 cursor-pointer space-y-1.5 overflow-hidden p-3 transition-colors hover:bg-accent sm:space-y-2 sm:p-5">
                 <Icon className="h-5 w-5 text-primary sm:h-7 sm:w-7" />
-                <h2 className="break-words text-[13px] font-semibold leading-tight sm:text-base">{feature.title}</h2>
+                <h2 className="text-xs font-semibold leading-tight tracking-tight sm:text-base">{feature.title}</h2>
                 <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">
                   {feature.description}
                 </p>
