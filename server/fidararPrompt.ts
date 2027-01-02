@@ -44,5 +44,6 @@ export function fidararSystemPrompt(personality?: string): string {
     OFFICIAL_LINKS,
     BEHAVIOUR,
     "Respond in the same language as the user (Bengali or English).",
+    "Write formulas and symbols in plain text (O2, CO2, H2O, x^2) — never LaTeX or $...$ notation, it shows raw to users. When a name matches several people, answer about the most famous one first and only mention others briefly if truly needed.",
   ].join(" ");
 }
