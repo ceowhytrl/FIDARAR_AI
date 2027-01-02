@@ -38,7 +38,7 @@ export function SignupPage() {
   const signupMutation = trpc.auth.signup.useMutation({
     onSuccess: async () => {
       await utils.auth.me.invalidate();
-      setLocation("/dashboard");
+      setLocation("/chat");
     },
     onError: (err) => {
       if (err.message.includes("not configured")) {

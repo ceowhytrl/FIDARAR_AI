@@ -23,6 +23,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { ChatAppShell } from "@/components/ChatAppShell";
+import { PENDING_MESSAGE_KEY } from "@/pages/ChatHome";
 
 /**
  * Saved-conversation chat page. Replies stream token by token via
@@ -32,6 +35,16 @@ import { useLanguage } from "@/contexts/LanguageContext";
  */
 export default function Chat() {
   const { t } = useLanguage();
+  const { isAuthenticated } = useAuth();
+  const [pendingMessage] = useState<string | undefined>(() => {
+    try {
+      const value = window.sessionStorage.getItem(PENDING_MESSAGE_KEY);
+      if (value) window.sessionStorage.removeItem(PENDING_MESSAGE_KEY);
+      return value ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
   const [, params] = useRoute("/chat/:id");
   const conversationId = params?.id ? parseInt(params.id) : null;
 
@@ -55,7 +68,7 @@ export default function Chat() {
     if (!conversationId) return;
     try {
       await deleteConversationMutation.mutateAsync({ conversationId });
-      window.location.href = "/dashboard";
+      window.location.href = "/chat";
     } catch {
       toast.error(
         t(
@@ -89,11 +102,19 @@ export default function Chat() {
     )
     .map(msg => ({ role: msg.role, content: msg.content }));
 
-  return (
-    <div className="mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-4xl flex-col">
-      <div className="border-b border-border px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold">FIDARAR AI {chatTitle}</h1>
+  const content = (
+    <div
+      className={
+        isAuthenticated
+          ? "mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col"
+          : "mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-4xl flex-col"
+      }
+    >
+      <div className="border-b border-border px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!isAuthenticated && (
+            <h1 className="text-xl font-semibold">FIDARAR AI {chatTitle}</h1>
+          )}
           <div className="flex items-center gap-1.5">
             <ExportButton
               conversationId={conversationId}
@@ -116,7 +137,7 @@ export default function Chat() {
             </Button>
           </div>
         </div>
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-1 flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
             {t("Assistant style:", "সহকারীর ধরন:")}
           </span>
@@ -170,6 +191,9 @@ export default function Chat() {
           conversationId={conversationId}
           personality={personality}
           initialMessages={initialMessages}
+          autoSendText={
+            initialMessages.length === 0 ? pendingMessage : undefined
+          }
           onFirstExchange={firstUserText => {
             void updateTitleMutation
               .mutateAsync({
@@ -207,4 +231,13 @@ export default function Chat() {
       </AlertDialog>
     </div>
   );
+
+  if (isAuthenticated) {
+    return (
+      <ChatAppShell activeConversationId={conversationId}>
+        {content}
+      </ChatAppShell>
+    );
+  }
+  return content;
 }

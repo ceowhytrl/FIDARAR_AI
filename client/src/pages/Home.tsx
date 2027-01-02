@@ -1,4 +1,6 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useEffect } from "react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -20,8 +22,23 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { DemoChat } from "@/components/DemoChat";
 
 export default function Home() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading } = useAuth();
   const { t } = useLanguage();
+  const [, navigate] = useLocation();
+
+  // Signed-in users go straight to the chat app, like ChatGPT/Gemini —
+  // the marketing landing page is for guests.
+  useEffect(() => {
+    if (!loading && isAuthenticated) navigate("/chat", { replace: true });
+  }, [loading, isAuthenticated, navigate]);
+
+  if (loading || isAuthenticated) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   const features = [
     {

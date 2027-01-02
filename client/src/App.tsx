@@ -54,6 +54,7 @@ import MultiAiPage from "./pages/MultiAiPage";
 import ModelStatusPage from "./pages/ModelStatusPage";
 import CreditsPage from "./pages/CreditsPage";
 import PrivacyPage from "./pages/PrivacyPage";
+import { useAuth } from "./_core/hooks/useAuth";
 
 function ScrollToTop() {
   const [location] = useLocation();
@@ -181,11 +182,17 @@ function Header() {
 
 function Shell() {
   const [location] = useLocation();
+  const { isAuthenticated, loading } = useAuth();
   const isAdmin = location === "/admin";
+  // Signed-in chat routes render their own app shell (sidebar/header).
+  const isChatApp =
+    (location === "/chat" || location.startsWith("/chat/")) &&
+    (isAuthenticated || loading);
+  const hideChrome = isAdmin || isChatApp;
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {!isAdmin && <PlatformBanner />}
-      {!isAdmin && <Header />}
+      {!hideChrome && <PlatformBanner />}
+      {!hideChrome && <Header />}
       <main className="flex-1">
         <Router />
       </main>

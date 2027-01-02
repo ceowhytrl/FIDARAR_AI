@@ -33,6 +33,15 @@ interface StreamingChatProps {
   onFirstExchange?: (firstUserText: string) => void;
   /** "card" = homepage card look, "page" = full-height chat page look. */
   variant?: "card" | "page";
+  /** Big greeting shown in the empty state (app shell new chat). */
+  greeting?: string;
+  /**
+   * Intercept the first send (new-chat screen): return true when the
+   * caller handled it (e.g. created a conversation and navigated).
+   */
+  onSendIntercept?: (text: string) => Promise<boolean>;
+  /** Send this text once on mount (pending first message). */
+  autoSendText?: string;
 }
 
 // --- Web Speech API (free, built into Chrome/Edge/Safari) ---
@@ -101,6 +110,9 @@ export function StreamingChat({
   initialMessages,
   onFirstExchange,
   variant = "card",
+  greeting,
+  onSendIntercept,
+  autoSendText,
 }: StreamingChatProps) {
   const { t, lang } = useLanguage();
   const model = useModelVariant();
@@ -325,6 +337,16 @@ export function StreamingChat({
   const send = (rawText: string) => {
     const text = rawText.trim();
     if (!text || streaming) return;
+    if (onSendIntercept && messages.length === 0) {
+      void onSendIntercept(text).then(handled => {
+        if (!handled) sendNow(text);
+      });
+      return;
+    }
+    sendNow(text);
+  };
+
+  const sendNow = (text: string) => {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeakingIndex(null);
     if (listening) stopListening();
@@ -332,6 +354,15 @@ export function StreamingChat({
     const base = [...messages, { role: "user" as const, content: text }];
     void streamReply(text, base, false);
   };
+
+  const autoSentRef = useRef(false);
+  useEffect(() => {
+    if (autoSendText && !autoSentRef.current) {
+      autoSentRef.current = true;
+      sendNow(autoSendText);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSendText]);
 
   const lastUserIndex = (() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -549,6 +580,11 @@ export function StreamingChat({
         <div className={isPage ? "mx-auto max-w-3xl space-y-4" : "space-y-3"}>
           {messages.length === 0 && (
             <div className="space-y-3">
+              {greeting && (
+                <h1 className="pb-2 pt-6 text-center text-3xl font-bold tracking-tight sm:text-4xl">
+                  {greeting}
+                </h1>
+              )}
               <p className="text-base text-muted-foreground sm:text-[17px]">
                 {t(
                   "Ask anything — in English or Bangla.",

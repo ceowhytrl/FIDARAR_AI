@@ -38,7 +38,7 @@ export default function TwoFAVerifyPage() {
       if (result.success) {
         setSuccess(true);
         setTimeout(() => {
-          navigate("/dashboard", { replace: true });
+          navigate("/chat", { replace: true });
         }, 1500);
       } else {
         setError("Invalid code. Please try again.");

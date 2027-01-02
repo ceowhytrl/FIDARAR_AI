@@ -22,7 +22,7 @@ export function LoginPage() {
     onSuccess: async (result) => {
       await utils.auth.me.invalidate();
       const requires2FA = (result as { requires2FA?: boolean }).requires2FA;
-      setLocation(requires2FA ? "/2fa-verify" : "/dashboard");
+      setLocation(requires2FA ? "/2fa-verify" : "/chat");
     },
     onError: error => {
       // Never echo raw server errors; distinguish "accounts not set up
