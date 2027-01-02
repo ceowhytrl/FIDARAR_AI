@@ -5,8 +5,10 @@ import {
   formatSearchContext,
   isNewsQuestion,
   parseRss,
+  parseWikipediaExtracts,
   searchWeb,
   shouldSearchWeb,
+  trimExtract,
 } from "./webSearch.js";
 import { fidararSystemPrompt, todayInDhaka } from "./fidararPrompt.js";
 import {
@@ -38,6 +40,63 @@ describe("search trigger detection", () => {
     expect(shouldSearchWeb("তুমি কে?")).toBe(false);
     expect(shouldSearchWeb("অনুবাদ করো: আমি ভালো আছি")).toBe(false);
   });
+
+  it("searches broadly: person, science, history, tech, explain asks", () => {
+    // No question word at all — topic/imperative still grounds.
+    expect(shouldSearchWeb("সালোকসংশ্লেষণ ব্যাখ্যা করো")).toBe(true);
+    expect(shouldSearchWeb("মুক্তিযুদ্ধের ইতিহাস বলো")).toBe(true);
+    expect(shouldSearchWeb("পদ্মা সেতুর দৈর্ঘ্য")).toBe(true);
+    expect(shouldSearchWeb("Albert Einstein biography")).toBe(true);
+    expect(shouldSearchWeb("Explain how the internet works")).toBe(true);
+    expect(shouldSearchWeb("আকাশ নীল কেন?")).toBe(true);
+    expect(shouldSearchWeb("Why is the sky blue?")).toBe(true);
+    expect(shouldSearchWeb("ঢাকা বিশ্ববিদ্যালয় প্রতিষ্ঠা কবে হয়েছিল")).toBe(true);
+    expect(shouldSearchWeb("কৃত্রিম বুদ্ধিমত্তা সম্পর্কে বিস্তারিত জানতে চাই")).toBe(true);
+    // Any remaining real question leans towards searching.
+    expect(shouldSearchWeb("মঙ্গল গ্রহে পানি আছে কি?")).toBe(true);
+  });
+
+  it("does not search for opinion, advice or brainstorming", () => {
+    expect(shouldSearchWeb("তোমার মতে কোন ফোনটা ভালো হবে?")).toBe(false);
+    expect(shouldSearchWeb("আমার কি চাকরি ছেড়ে দেওয়া উচিত হবে?")).toBe(false);
+    expect(shouldSearchWeb("What do you think about this plan?")).toBe(false);
+    expect(shouldSearchWeb("আমার দোকানের জন্য নাম সাজেস্ট করো")).toBe(false);
+    expect(shouldSearchWeb("কেমন আছো?")).toBe(false);
+  });
+});
+
+describe("wikipedia extracts", () => {
+  it("keeps the best hit's full extract, trims runners-up, orders by index", () => {
+    const long = "ঢাকা বাংলাদেশের রাজধানী। ".repeat(80); // ~2000 chars
+    const results = parseWikipediaExtracts(
+      {
+        query: {
+          pages: {
+            "2": { title: "ঢাকা জেলা", extract: long, index: 2 },
+            "1": { title: "ঢাকা", extract: long, index: 1 },
+            "3": { title: "খালি পাতা", extract: "  ", index: 3 },
+          },
+        },
+      },
+      "bn"
+    );
+    expect(results).toHaveLength(2);
+    expect(results[0].title).toBe("ঢাকা");
+    expect(results[0].snippet.length).toBeGreaterThan(800);
+    expect(results[0].snippet.length).toBeLessThanOrEqual(1200);
+    expect(results[1].snippet.length).toBeLessThanOrEqual(400);
+    expect(results[0].url).toContain("bn.wikipedia.org/wiki/");
+    expect(parseWikipediaExtracts({}, "en")).toEqual([]);
+    expect(parseWikipediaExtracts(null, "en")).toEqual([]);
+  });
+
+  it("trims at a sentence boundary when possible", () => {
+    const text = `${"ক".repeat(700)}। ${"খ".repeat(700)}।`;
+    const trimmed = trimExtract(text, 1200);
+    expect(trimmed.endsWith("।")).toBe(true);
+    expect(trimmed.length).toBeLessThanOrEqual(1200);
+    expect(trimExtract("ছোট লেখা", 1200)).toBe("ছোট লেখা");
+  });
 });
 
 describe("query building keeps personal data out", () => {
@@ -48,6 +107,21 @@ describe("query building keeps personal data out", () => {
     expect(q).not.toContain("test@example.com");
     expect(q).not.toContain("01712345678");
     expect(q).toContain("ঢাকা");
+  });
+
+  it("strips instruction and question words, keeping the topic", () => {
+    expect(buildSearchQuery("সালোকসংশ্লেষণ ব্যাখ্যা করো")).toBe("সালোকসংশ্লেষণ");
+    expect(buildSearchQuery("মুক্তিযুদ্ধের ইতিহাস বলো")).toBe("মুক্তিযুদ্ধের ইতিহাস");
+    expect(buildSearchQuery("শেখ মুজিবুর রহমান কবে জন্মগ্রহণ করেন?")).toBe(
+      "শেখ মুজিবুর রহমান জন্মগ্রহণ করেন"
+    );
+    expect(buildSearchQuery("ঢাকা সম্পর্কে বিস্তারিত জানতে চাই")).toBe("ঢাকা");
+    expect(buildSearchQuery("Explain how the internet works")).toBe(
+      "the internet works"
+    );
+    expect(buildSearchQuery("What is the capital of Japan?")).toBe(
+      "the capital of Japan"
+    );
   });
 });
 
@@ -67,6 +141,10 @@ describe("source formatting", () => {
     expect(ctx).toContain("[1] ঢাকা");
     expect(ctx).toContain("https://bn.wikipedia.org/wiki/ঢাকা");
     expect(ctx).toContain("সূত্র");
+    // Honesty rules ride along with the results.
+    expect(ctx).toContain("বানিয়ো না");
+    expect(ctx).toContain("নিশ্চিত নও");
+    expect(ctx).toContain("অমিল");
     expect(formatSearchContext([], "en")).toBe("");
   });
 });
@@ -89,19 +167,22 @@ describe("searchWeb resilience", () => {
     expect(outcome.sourcesUsed).toEqual([]);
   });
 
-  it("parses Wikipedia results and caches repeat questions", async () => {
+  it("parses Wikipedia extracts and caches repeat questions", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (String(url).includes("wikipedia.org")) {
+        expect(String(url)).toContain("generator=search");
+        expect(String(url)).toContain("prop=extracts");
         return {
           ok: true,
           json: async () => ({
             query: {
-              search: [
-                {
+              pages: {
+                "1": {
                   title: "ঢাকা",
-                  snippet: "<span>ঢাকা</span> বাংলাদেশের রাজধানী",
+                  extract: "ঢাকা বাংলাদেশের রাজধানী ও বৃহত্তম শহর।",
+                  index: 1,
                 },
-              ],
+              },
             },
           }),
         };
@@ -111,7 +192,7 @@ describe("searchWeb resilience", () => {
     vi.stubGlobal("fetch", fetchMock);
     const first = await searchWeb("ঢাকা কোথায়?", "bn");
     expect(first.results.length).toBeGreaterThan(0);
-    expect(first.results[0].snippet).not.toContain("<span>");
+    expect(first.results[0].snippet).toContain("বাংলাদেশের রাজধানী");
     const callsAfterFirst = fetchMock.mock.calls.length;
     const second = await searchWeb("ঢাকা কোথায়?", "bn");
     expect(second.fromCache).toBe(true);
@@ -128,6 +209,9 @@ describe("system prompt", () => {
     expect(prompt).not.toMatch(
       /openai|gemini|groq|hugging\s?face|gpt-|llama|chatgpt|claude|perplexity/i
     );
+    // Honesty: no invented specifics, admit uncertainty.
+    expect(prompt).toContain("never invent specific numbers");
+    expect(prompt).toContain("not certain");
   });
 });
 

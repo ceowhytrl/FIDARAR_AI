@@ -32,17 +32,29 @@ const cache = new Map<string, { at: number; results: WebSearchResult[] }>();
 
 const USER_AGENT = "FIDARAR-AI/1.0 (WHYTRL; +https://fidararai.vercel.app)";
 
-/** Questions that should NOT trigger a search: creative, code, math, chat. */
+/**
+ * Questions that should NOT trigger a search: creative writing,
+ * code writing, math, translation, opinion/advice, greetings and
+ * personal chat. Everything else leans towards searching — a
+ * grounded answer beats a guessed one.
+ */
 const NO_SEARCH_PATTERNS: RegExp[] = [
-  /^(hi|hello|hey|হ্যালো|হাই|আসসালামু|সালাম|ধন্যবাদ|thanks|thank you|ok|ওকে|ঠিক আছে)[\s!.]*$/i,
-  /(গল্প|কবিতা|ছড়া|গান|রচনা|চিঠি|দরখাস্ত|story|poem|song|essay|letter|joke|কৌতুক)\s*(লিখ|বানাও|শোনাও|write|make|tell)/i,
-  /\b(write|make|tell|compose|create)\b[^.?!]*\b(story|poem|song|essay|letter|joke|paragraph)\b/i,
+  /^(hi|hello|hey|thanks|thank you|ok|how are you|good (morning|night|evening))\b/i,
+  /^(হ্যালো|হাই|আসসালামু|সালাম|ধন্যবাদ|অনেক ধন্যবাদ|ওকে|ঠিক আছে|ভালো আছি|আমি ভালো আছি|কেমন আছো|শুভ সকাল|শুভ রাত্রি)([\s!.?,।]|$)/,
+  /(গল্প|কবিতা|ছড়া|গান|রচনা|চিঠি|দরখাস্ত|নাটক|সংলাপ|story|poem|song|essay|letter|joke|কৌতুক)\s*(লিখ|বানাও|শোনাও|write|make|tell)/i,
+  /\b(write|make|tell|compose|create)\b[^.?!]*\b(story|poem|song|essay|letter|joke|paragraph|script)\b/i,
+  /(লিখে দাও|লিখো|বানাও|বানিয়ে দাও|তৈরি করো).*(গল্প|কবিতা|ছড়া|গান|রচনা|চিঠি|দরখাস্ত|নাটক)/i,
   /(write|লিখে দাও|লিখো|বানাও|বানিয়ে দাও).*(code|কোড|function|program|প্রোগ্রাম|script|html|css|javascript|python)/i,
-  /\b(code|debug|function|algorithm|কোড|প্রোগ্রামিং)\b.*\b(কীভাবে|how|fix|ঠিক|লিখ)/i,
+  /\b(code|debug|function|algorithm|কোড|প্রোগ্রামিং)\b.*\b(কীভাবে|how|fix|ঠিক|লিখ|error)/i,
+  /(কোড|code)\s*(লিখ|ঠিক করো|fix|debug)/i,
   /^[\d\s+\-*/().=%x×÷]+$/,
-  /(যোগ|বিয়োগ|গুণ|ভাগ|calculate|হিসাব করো|সমাধান করো)\s*[:：]?\s*[\d০-৯]/,
+  /(যোগ|বিয়োগ|গুণ|ভাগ|calculate|হিসাব করো|সমাধান করো|সমীকরণ)\s*[:：]?\s*[\d০-৯]/,
   /(অনুবাদ|translate)\s*(করো|করে দাও|:)/i,
-  /(তুমি কে|তোমার নাম|who are you|your name)/i,
+  /(তুমি কে|তোমার নাম|who are you|your name|আমার নাম|আমি কে|মনে আছে কি|my name is)/i,
+  // Opinion / personal advice: search cannot settle these.
+  /(তোমার (মত|মতে|মতামত)|কী মনে করো|উচিত (কি|হবে)|ভালো হবে (কি|নাকি)|কোনটা (ভালো|ভাল)|what do you think|in your opinion|should i\b|which is better|do you (like|prefer|think))/i,
+  // Brainstorming / naming / rewriting given text.
+  /(আইডিয়া দাও|নাম সাজেস্ট|নাম ঠিক করে দাও|brainstorm|suggest (a|some) names?|সারাংশ করো|সংক্ষেপ করো|summarize|rewrite|পুনর্লিখন|ব্যাকরণ ঠিক|বানান ঠিক|grammar (check|fix))/i,
 ];
 
 /** Factual / current-information signals (Bangla + English). */
@@ -52,21 +64,39 @@ const SEARCH_PATTERNS: RegExp[] = [
   // Price / money / weather / results
   /(দাম|মূল্য|কত টাকা|price|cost|rate|exchange|ডলার|সোনার|আবহাওয়া|weather|temperature|তাপমাত্রা|score|স্কোর|ফলাফল|result|ম্যাচ)/i,
   // Factual question words
-  /(^|\s)(কে|কার|কী|কি|কোথায়|কবে|কখন|কত|কোন|কারা|কাদের)(\s|\?|$)/,
-  /\b(who|what|where|when|which|how many|how much|how old)\b/i,
+  /(^|\s)(কে|কার|কী|কি|কোথায়|কবে|কখন|কত|কোন|কারা|কাদের|কেন|কীভাবে|কিভাবে|কেমন করে)(\s|\?|$)/,
+  /(কি|কী)\s*[?।.]?\s*$/,
+  /\b(who|what|where|when|which|why|how|how many|how much|how old)\b/i,
   // Link / website requests
   /(লিংক|link|ওয়েবসাইট|website|url|ঠিকানা দাও)/i,
   // Explicit search request
   /(খুঁজে|খোঁজ|search|google|গুগল|ইন্টারনেটে|অনলাইনে দেখ)/i,
   // Known-entity style: "X সম্পর্কে বলো / X কী"
   /(সম্পর্কে (বলো|জানাও|লিখো)|about .{2,40}\??$)/i,
+  // Explain / describe / inform imperatives (person, place,
+  // institution, event, science, history, technology…)
+  /(ব্যাখ্যা|বর্ণনা|বিবরণ|বিস্তারিত|জানতে চাই|জানাও|তথ্য দাও|তথ্য জানাও)/,
+  /\b(explain|describe|define|definition|meaning of|difference between|history of|biography|tell me about|information about|facts about)\b/i,
+  // Fact-bearing topics even without a question word:
+  // "পদ্মা সেতুর দৈর্ঘ্য", "Albert Einstein biography"
+  /(ইতিহাস|জীবনী|জন্ম|মৃত্যু|প্রতিষ্ঠা|আবিষ্কার|উদ্ভাবন|রাজধানী|জনসংখ্যা|আয়তন|দৈর্ঘ্য|মুদ্রা|রাষ্ট্রপতি|প্রধানমন্ত্রী|বিজ্ঞান|ভূগোল|অর্থনীতি|প্রযুক্তি|মহাকাশ|বিশ্ববিদ্যালয়|প্রতিষ্ঠান)/,
+  /\b(capital|population|founded|invented|discovered|born|died|located|president|prime minister|currency|biography)\b/i,
+  // A year usually means a checkable historical fact.
+  /\b(1[0-9]{3}|20[0-9]{2})\b/,
+  // Named entity: two capitalised words, or a quoted term.
+  /[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+/,
+  /["“][^"”]{3,}["”]/,
 ];
 
 export function shouldSearchWeb(message: string): boolean {
   const text = message.trim();
   if (text.length < 4) return false;
   if (NO_SEARCH_PATTERNS.some(p => p.test(text))) return false;
-  return SEARCH_PATTERNS.some(p => p.test(text));
+  if (SEARCH_PATTERNS.some(p => p.test(text))) return true;
+  // Lean towards searching: any remaining real question (it was
+  // not creative/code/math/opinion above) gets grounded.
+  if (text.length >= 8 && /[?？]/.test(text)) return true;
+  return false;
 }
 
 /** News-intent signals: these questions get RSS headlines first. */
@@ -99,13 +129,30 @@ export function buildSearchQuery(message: string): string {
       /^(আমাকে|দয়া করে|please|বলো তো|জানাও তো|বলুন তো)\s+/i,
       ""
     )
+    // Instruction phrases are not the topic: "সালোকসংশ্লেষণ
+    // ব্যাখ্যা করো" must search সালোকসংশ্লেষণ, not ব্যাখ্যা.
+    .replace(
+      /(ব্যাখ্যা|বর্ণনা|বিবরণ)\s*(করো|করুন|দাও|দিন)?/g,
+      " "
+    )
+    .replace(/বিস্তারিত(ভাবে)?\s*(বলো|জানাও|লিখো)?/g, " ")
+    .replace(/সম্পর্কে\s*(বলো|জানাও|লিখো|বিস্তারিত)?/g, " ")
+    .replace(/(জানতে চাই|তথ্য\s*(দাও|জানাও|বলো))/g, " ")
     .replace(
       /\s*(বলো|জানাও|বলুন|দাও|দিন|please)\s*[?।.]?\s*$/i,
       ""
     )
-    // Trailing question words hurt full-text search relevance.
-    .replace(/\s+(কোথায়|কী|কি|কে|কবে|কখন|কত|কোনটা|সম্পর্কে)\s*[?।.]?\s*$/i, "")
-    .replace(/^(what|who|where|when|which)\s+(is|are|was|were)\s+/i, "")
+    // Question words anywhere hurt full-text relevance:
+    // "শেখ মুজিবুর রহমান কবে জন্মগ্রহণ করেন" → topic + জন্মগ্রহণ.
+    .replace(
+      /(^|\s)(কোথায়|কী|কি|কে|কারা|কাদের|কবে|কখন|কত|কোনটা|কোন|কেন|কীভাবে|কিভাবে|কেমন)(?=\s|[?।.]|$)/g,
+      " "
+    )
+    .replace(/^(explain|describe|define|tell me about|information about|facts about)\s+/i, "")
+    .replace(/^(what|who|where|when|which|why|how)\s+(is|are|was|were|does|do|did)\s+/i, "")
+    .replace(/^how\s+/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*[?।.]+\s*$/g, "")
     .trim();
   return q.slice(0, 120);
 }
@@ -132,33 +179,119 @@ async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
   return res.json();
 }
 
+/** Trim an extract to ~max chars, ending at a sentence if possible. */
+export function trimExtract(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const sentenceEnd = Math.max(
+    cut.lastIndexOf("।"),
+    cut.lastIndexOf(". "),
+    cut.lastIndexOf("!"),
+    cut.lastIndexOf("?")
+  );
+  return sentenceEnd > max * 0.5
+    ? cut.slice(0, sentenceEnd + 1)
+    : `${cut.trimEnd()}…`;
+}
+
+interface WikipediaPage {
+  title?: string;
+  extract?: string;
+  index?: number;
+}
+
+/**
+ * Parse a generator=search + prop=extracts response. The best
+ * hit keeps its full intro extract (~1200 chars of real article
+ * text, not a search snippet) so the model answers from actual
+ * facts; runners-up are trimmed shorter to bound context size.
+ * Exported for tests.
+ */
+export function parseWikipediaExtracts(
+  data: unknown,
+  lang: "bn" | "en"
+): WebSearchResult[] {
+  const pages = (
+    data as { query?: { pages?: Record<string, WikipediaPage> } }
+  )?.query?.pages;
+  if (!pages) return [];
+  return Object.values(pages)
+    .filter(page => page.title && page.extract?.trim())
+    .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
+    .map((page, i) => ({
+      title: page.title as string,
+      snippet: trimExtract(page.extract as string, i === 0 ? 1200 : 400),
+      url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(
+        (page.title as string).replace(/ /g, "_")
+      )}`,
+      source: lang === "bn" ? "বাংলা উইকিপিডিয়া" : "Wikipedia",
+    }));
+}
+
+async function fetchWikipediaExtracts(
+  query: string,
+  lang: "bn" | "en",
+  signal: AbortSignal
+): Promise<WebSearchResult[]> {
+  // One call: search + intro extracts of the hits (verified
+  // 0.6–1.2s on bn.wikipedia 2027-01-02), so grounding depth
+  // costs no extra round trip against the overall search cap.
+  const params = new URLSearchParams({
+    action: "query",
+    generator: "search",
+    gsrsearch: query,
+    gsrlimit: "3",
+    prop: "extracts",
+    exintro: "1",
+    explaintext: "1",
+    exchars: "1200",
+    exlimit: "max",
+    format: "json",
+  });
+  const data = await fetchJson(
+    `https://${lang}.wikipedia.org/w/api.php?${params}`,
+    signal
+  );
+  return parseWikipediaExtracts(data, lang);
+}
+
 async function searchWikipedia(
   query: string,
   lang: "bn" | "en",
   signal: AbortSignal
 ): Promise<WebSearchResult[]> {
-  const params = new URLSearchParams({
-    action: "query",
-    list: "search",
-    srsearch: query,
-    format: "json",
-    srlimit: "3",
-    srprop: "snippet",
-  });
-  const data = (await fetchJson(
-    `https://${lang}.wikipedia.org/w/api.php?${params}`,
-    signal
-  )) as {
-    query?: { search?: Array<{ title: string; snippet: string }> };
-  };
-  return (data.query?.search ?? []).map(item => ({
-    title: item.title,
-    snippet: stripHtml(item.snippet).slice(0, 300),
-    url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(
-      item.title.replace(/ /g, "_")
-    )}`,
-    source: lang === "bn" ? "বাংলা উইকিপিডিয়া" : "Wikipedia",
-  }));
+  // "মুক্তিযুদ্ধের ইতিহাস" ranks a book series above the main
+  // article; the bare topic ("মুক্তিযুদ্ধ") ranks it first. For
+  // ইতিহাস/জীবনী/history/biography queries, also search the bare
+  // topic in parallel and let its top hit lead.
+  const bareTopic = query
+    .replace(/(ের|র)\s+(ইতিহাস|জীবনী)\s*$/i, "")
+    .replace(/\s+(ইতিহাস|জীবনী|history|biography)\s*$/i, "")
+    .trim();
+  if (!bareTopic || bareTopic === query) {
+    return fetchWikipediaExtracts(query, lang, signal);
+  }
+  const [main, bare] = await Promise.allSettled([
+    fetchWikipediaExtracts(query, lang, signal),
+    fetchWikipediaExtracts(bareTopic, lang, signal),
+  ]);
+  const mainResults = main.status === "fulfilled" ? main.value : [];
+  const bareResults = bare.status === "fulfilled" ? bare.value : [];
+  const merged: WebSearchResult[] = [];
+  const seen = new Set<string>();
+  for (const result of [
+    ...bareResults.slice(0, 1),
+    ...mainResults,
+    ...bareResults.slice(1),
+  ]) {
+    const key = result.url.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(result);
+    if (merged.length >= 4) break;
+  }
+  return merged;
 }
 
 async function searchDuckDuckGo(
@@ -511,8 +644,8 @@ export function formatSearchContext(
   );
   const instruction =
     language === "bn"
-      ? "নিচে web search-এর ফলাফল দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও। ফলাফল খবরের headline হলে (তারিখসহ) সাম্প্রতিক খবরগুলো সহজভাবে সাজিয়ে বলো, পুরনো খবরকে আজকের বলে চালিয়ো না। উত্তরের শেষে নিজে 'সূত্র:' block বা source link লিখো না — server নিজেই সূত্র যোগ করে দেয়। 'সূত্র: নিজস্ব জ্ঞান' জাতীয় লাইনও কখনো লিখো না। ফলাফলে উত্তর না থাকলে নিজের জ্ঞান থেকে উত্তর দাও।"
-      : "Web search results follow. Answer based on them. If the results are news headlines (with dates), summarise the recent ones clearly and never present old news as today's. Do NOT write a 'Sources:' block or source links yourself — the server appends the sources automatically. Never write a line like 'Source: own knowledge'. If the results do not contain the answer, answer from your own knowledge.";
+      ? "নিচে web search-এর ফলাফল দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও। সততার নিয়ম: ফলাফলে যা আছে তার বাইরে নির্দিষ্ট সংখ্যা, তারিখ বা নাম বানিয়ো না; কোনো তথ্য ফলাফলে না থাকলে সৎভাবে বলো তুমি নিশ্চিত নও; দুই source-এ তথ্যের অমিল থাকলে সেটা উল্লেখ করো; পুরনো তথ্য বা খবরকে বর্তমান/আজকের বলে চালিয়ো না। ফলাফল খবরের headline হলে (তারিখসহ) সাম্প্রতিক খবরগুলো সহজভাবে সাজিয়ে বলো। উত্তরের শেষে নিজে 'সূত্র:' block বা source link লিখো না — server নিজেই সূত্র যোগ করে দেয়। 'সূত্র: নিজস্ব জ্ঞান' জাতীয় লাইনও কখনো লিখো না। ফলাফলে উত্তর না থাকলে নিজের জ্ঞান থেকে উত্তর দাও, তবে নির্দিষ্ট সংখ্যা/তারিখে নিশ্চিত না হলে তা বলে দাও।"
+      : "Web search results follow. Answer based on them. Honesty rules: never invent specific numbers, dates or names that are not in the results; if a fact is not in the results, say honestly that you are not certain; if two sources disagree, mention the disagreement; never present old information or news as current/today's. If the results are news headlines (with dates), summarise the recent ones clearly. Do NOT write a 'Sources:' block or source links yourself — the server appends the sources automatically. Never write a line like 'Source: own knowledge'. If the results do not contain the answer, answer from your own knowledge, but say so when you are unsure of a specific number or date.";
   return `${instruction}\n\n${lines.join("\n\n")}`;
 }
 
