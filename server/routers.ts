@@ -54,7 +54,11 @@ import { sslcommerzPaymentRouter } from "./sslcommerzPaymentRouter.js";
 import { refundRouter } from "./refundRouter.js";
 import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm.js";
 import { fidararSystemPrompt } from "./fidararPrompt.js";
-import { appendSources } from "./webSearch.js";
+import {
+  appendSources,
+  stripModelSourcesBlock,
+  toSourceItems,
+} from "./webSearch.js";
 import { groundingFor } from "./chatGrounding.js";
 import { dateTimeAnswer } from "./dateAnswer.js";
 import { TRPCError } from "@trpc/server";
@@ -156,22 +160,18 @@ export const appRouter = router({
           const search = await groundingFor(input.message);
           return {
             assistantMessage:
-              appendSources(
-                search.directAnswer || demoReply(input.message),
-                search.results,
-                search.language
+              stripModelSourcesBlock(
+                search.directAnswer || demoReply(input.message)
               ) + search.demoNote,
+            sources: toSourceItems(search.results),
             mode: "demo" as const,
           };
         }
         const search = await groundingFor(input.message);
         if (search.directAnswer) {
           return {
-            assistantMessage: appendSources(
-              search.directAnswer,
-              search.results,
-              search.language
-            ),
+            assistantMessage: stripModelSourcesBlock(search.directAnswer),
+            sources: toSourceItems(search.results),
             mode: "live" as const,
           };
         }
@@ -205,8 +205,10 @@ export const appRouter = router({
         return {
           assistantMessage:
             typeof content === "string"
-              ? appendSources(content, search.results, search.language)
+              ? stripModelSourcesBlock(content)
               : "Sorry, there was an issue processing your request.",
+          sources:
+            typeof content === "string" ? toSourceItems(search.results) : [],
           mode: "live" as const,
         };
       }),
@@ -244,7 +246,8 @@ export const appRouter = router({
           await addMessage(input.conversationId, "assistant", assistantMessage);
           return {
             userMessage: input.message,
-            assistantMessage,
+            assistantMessage: stripModelSourcesBlock(assistantMessage),
+            sources: toSourceItems(search.results),
             mode: "demo" as const,
           };
         }
@@ -253,7 +256,7 @@ export const appRouter = router({
 
         const llmMessages = messages.map((msg) => ({
           role: msg.role as "user" | "assistant",
-          content: msg.content,
+          content: stripModelSourcesBlock(msg.content),
         }));
 
         const search = await groundingFor(input.message);
@@ -266,7 +269,8 @@ export const appRouter = router({
           await addMessage(input.conversationId, "assistant", assistantMessage);
           return {
             userMessage: input.message,
-            assistantMessage,
+            assistantMessage: stripModelSourcesBlock(assistantMessage),
+            sources: toSourceItems(search.results),
             mode: "live" as const,
           };
         }
@@ -302,7 +306,8 @@ export const appRouter = router({
 
         return {
           userMessage: input.message,
-          assistantMessage,
+          assistantMessage: stripModelSourcesBlock(assistantMessage),
+          sources: toSourceItems(search.results),
           mode: "live" as const,
         };
       }),

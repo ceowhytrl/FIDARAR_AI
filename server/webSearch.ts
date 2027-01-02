@@ -22,6 +22,17 @@ export interface WebSearchResult {
   snippet: string;
   url: string;
   source: string;
+  /** ISO date (YYYY-MM-DD) when the source gives one (news, YouTube). */
+  date?: string;
+}
+
+/** One source as shown to the user in the source-card UI. */
+export interface SourceItem {
+  title: string;
+  url: string;
+  source: string;
+  snippet?: string;
+  date?: string;
 }
 
 const SOURCE_TIMEOUT_MS = 2_500;
@@ -525,6 +536,9 @@ async function searchNews(
       : item.snippet,
     url: item.url,
     source: item.source,
+    date: item.publishedAt
+      ? new Date(item.publishedAt).toISOString().slice(0, 10)
+      : undefined,
   }));
 }
 
@@ -656,48 +670,73 @@ export function clearWebSearchCacheForTests() {
 }
 
 /**
- * The sources block the SERVER appends to an answer (the model
- * cannot be trusted to cite). Max 3 links, duplicates removed —
- * except YouTube results, where all 5 videos the model lists
- * must keep their link. Empty string when there are no results —
- * no block, no "own knowledge" line.
+ * The sources shown under an answer (the model cannot be trusted
+ * to cite). Max 5, duplicates removed. The client renders these
+ * as ChatGPT-style source cards (favicon, site name, title,
+ * snippet, date); streaming sends them as a {type:"sources"}
+ * event and tRPC returns them as a `sources` array.
+ */
+export function toSourceItems(results: WebSearchResult[]): SourceItem[] {
+  const seen = new Set<string>();
+  const items: SourceItem[] = [];
+  for (const result of results) {
+    const url = result.url.trim();
+    const key = url.toLowerCase();
+    if (!url || seen.has(key)) continue;
+    seen.add(key);
+    // Snippets may carry a "(YYYY-MM-DD) " prefix (news) — the date
+    // travels separately for the card, so drop it from the text.
+    const snippet = result.snippet
+      .replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 220);
+    items.push({
+      title: result.title.replace(/[\[\]]/g, "").trim() || url,
+      url,
+      source: result.source,
+      ...(snippet ? { snippet } : {}),
+      ...(result.date ? { date: result.date } : {}),
+    });
+    if (items.length >= 5) break;
+  }
+  return items;
+}
+
+/**
+ * Persisted form of the sources, appended to the stored answer:
+ * a readable markdown সূত্র/Sources list (copy/export keep the
+ * links, old clients still show them) plus a hidden structured
+ * comment the client parses back into source cards on reload.
  */
 export function formatSourcesBlock(
   results: WebSearchResult[],
   language: "en" | "bn"
 ): string {
-  const maxLinks = results.some(
-    r => r.source === "YouTube" || /(^|\.)youtube\.com\/|youtu\.be\//i.test(r.url)
-  )
-    ? 5
-    : 3;
-  const seen = new Set<string>();
-  const lines: string[] = [];
-  for (const result of results) {
-    const key = result.url.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    const title = result.title.replace(/[\[\]]/g, "").trim() || result.url;
-    lines.push(`- [${title}](${result.url})`);
-    if (lines.length >= maxLinks) break;
-  }
-  if (lines.length === 0) return "";
+  const items = toSourceItems(results);
+  if (items.length === 0) return "";
   const label = language === "bn" ? "সূত্র:" : "Sources:";
-  return `\n\n${label}\n${lines.join("\n")}`;
+  const lines = items.map(item => `- [${item.title}](${item.url})`);
+  const encoded = Buffer.from(JSON.stringify(items), "utf8").toString(
+    "base64"
+  );
+  return `\n\n${label}\n${lines.join("\n")}\n<!--fidarar-sources:${encoded}-->`;
 }
 
 /**
  * Remove a sources block the model wrote anyway (it is told not
- * to), including "সূত্র: নিজস্ব জ্ঞান" lines, so the server block
- * is the only one. Only a trailing block is removed.
+ * to), including "সূত্র: নিজস্ব জ্ঞান" lines and any structured
+ * sources comment, so the server sources are the only ones.
+ * Only a trailing block is removed.
  */
 export function stripModelSourcesBlock(text: string): string {
   return text
+    .replace(/<!--fidarar-sources:[A-Za-z0-9+/=]+-->/g, "")
     .replace(/\n+\s*(সূত্র|Sources?)\s*:[\s\S]*$/i, "")
     .trimEnd();
 }
 
-/** Model answer + server sources block (block omitted if none). */
+/** Model answer + persisted server sources (omitted if none). */
 export function appendSources(
   answer: string,
   results: WebSearchResult[],

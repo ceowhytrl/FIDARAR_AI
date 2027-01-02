@@ -18,10 +18,17 @@ import { Streamdown } from "streamdown";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { ModelSelector, useModelVariant } from "@/components/ModelSelector";
+import {
+  SourceCards,
+  parseMessageSources,
+  type SourceItem,
+} from "@/components/SourceCards";
 
 export interface StreamingChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** Source cards for this answer (from the stream sources event). */
+  sources?: SourceItem[];
 }
 
 interface StreamingChatProps {
@@ -277,6 +284,7 @@ export function StreamingChat({
               text?: string;
               mode?: "live" | "demo";
               message?: string;
+              items?: SourceItem[];
             };
             if (event.type === "searching") {
               setSearching(true);
@@ -287,6 +295,16 @@ export function StreamingChat({
               setMessages([
                 ...baseMessages,
                 { role: "assistant", content: snapshot },
+              ]);
+            } else if (
+              event.type === "sources" &&
+              Array.isArray(event.items) &&
+              event.items.length > 0
+            ) {
+              const items = event.items;
+              setMessages([
+                ...baseMessages,
+                { role: "assistant", content: received, sources: items },
               ]);
             } else if (event.type === "done" && event.mode) {
               setMode(event.mode);
@@ -378,9 +396,20 @@ export function StreamingChat({
     void streamReply(userText, base, true);
   };
 
-  const copyMessage = async (content: string, index: number) => {
+  const copyMessage = async (message: StreamingChatMessage, index: number) => {
     try {
-      await navigator.clipboard.writeText(content);
+      const parsed = parseMessageSources(message.content);
+      const sources = message.sources ?? parsed.sources;
+      const text =
+        sources.length > 0 && !/\n\s*(সূত্র|Sources?)\s*:/i.test(message.content)
+          ? `${parsed.text}\n\n${lang === "bn" ? "সূত্র:" : "Sources:"}\n${sources
+              .map(item => `- ${item.title}: ${item.url}`)
+              .join("\n")}`
+          : message.content.replace(
+              /<!--fidarar-sources:[A-Za-z0-9+/=]+-->/g,
+              ""
+            );
+      await navigator.clipboard.writeText(text);
       setCopiedIndex(index);
       window.setTimeout(() => setCopiedIndex(null), 1500);
     } catch {
@@ -606,22 +635,40 @@ export function StreamingChat({
             </div>
           )}
 
-          {messages.map((message, index) => (
+          {messages.map((message, index) => {
+            // Stored answers may carry a সূত্র block / structured
+            // sources comment — show clean text + source cards.
+            const parsed =
+              message.role === "assistant"
+                ? parseMessageSources(message.content)
+                : null;
+            const answerText = parsed ? parsed.text : message.content;
+            const answerSources =
+              message.sources ??
+              (parsed && parsed.sources.length > 0 ? parsed.sources : []);
+            return (
             <div key={index} className="space-y-1">
               <div
                 className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`min-w-0 rounded-2xl px-4 py-3 ${messageTextClass} ${
+                  className={`min-w-0 ${
                     message.role === "user"
-                      ? "max-w-[88%] bg-primary text-primary-foreground sm:max-w-[80%]"
-                      : "max-w-[94%] bg-muted text-foreground sm:max-w-[88%]"
+                      ? "max-w-[88%] sm:max-w-[80%]"
+                      : "w-full max-w-[94%] sm:max-w-[88%]"
+                  }`}
+                >
+                <div
+                  className={`rounded-2xl px-4 py-3 ${messageTextClass} ${
+                    message.role === "user"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-foreground"
                   }`}
                 >
                   {message.role === "assistant" ? (
                     message.content ? (
                       <div className="chat-markdown">
-                        <Streamdown>{message.content}</Streamdown>
+                        <Streamdown>{answerText}</Streamdown>
                       </div>
                     ) : (
                       <span className="flex items-center gap-2 text-muted-foreground">
@@ -639,6 +686,10 @@ export function StreamingChat({
                     <span className="whitespace-pre-wrap">{message.content}</span>
                   )}
                 </div>
+                {message.role === "assistant" && answerSources.length > 0 && (
+                  <SourceCards items={answerSources} />
+                )}
+                </div>
               </div>
               {message.role === "assistant" &&
                 message.content &&
@@ -649,7 +700,7 @@ export function StreamingChat({
                       size="sm"
                       variant="ghost"
                       className="min-h-11 px-2.5 text-muted-foreground"
-                      onClick={() => void copyMessage(message.content, index)}
+                      onClick={() => void copyMessage(message, index)}
                       aria-label={t("Copy reply", "উত্তর কপি করো")}
                     >
                       {copiedIndex === index ? (
@@ -707,7 +758,8 @@ export function StreamingChat({
                   </div>
                 )}
             </div>
-          ))}
+            );
+          })}
 
           {error && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5">

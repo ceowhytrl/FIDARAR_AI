@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Share2, Copy, Check, Mail, Link2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 /**
  * শেয়ার মোডাল কম্পোনেন্ট
@@ -33,6 +34,7 @@ export function ShareModal({
   const [copied, setCopied] = useState(false);
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(shareUrl || null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const { t } = useLanguage();
 
   /**
    * শেয়ার লিংক জেনারেট করুন
@@ -48,15 +50,15 @@ export function ShareModal({
       if (onGenerateShareLink) {
         const url = await onGenerateShareLink();
         setGeneratedUrl(url);
-        toast.success('শেয়ার লিংক তৈরি হয়েছে');
+        toast.success(t('Share link created', 'শেয়ার লিংক তৈরি হয়েছে'));
       } else {
         // ডিফল্ট শেয়ার লিংক
         const url = `${window.location.origin}/shared/${conversationId}`;
         setGeneratedUrl(url);
-        toast.success('শেয়ার লিংক তৈরি হয়েছে');
+        toast.success(t('Share link created', 'শেয়ার লিংক তৈরি হয়েছে'));
       }
     } catch (error) {
-      toast.error('শেয়ার লিংক তৈরিতে ব্যর্থ');
+      toast.error(t('Could not create share link', 'শেয়ার লিংক তৈরিতে ব্যর্থ'));
     } finally {
       setIsGenerating(false);
     }
@@ -70,7 +72,7 @@ export function ShareModal({
 
     navigator.clipboard.writeText(generatedUrl).then(() => {
       setCopied(true);
-      toast.success('লিংক কপি করা হয়েছে');
+      toast.success(t('Link copied', 'লিংক কপি করা হয়েছে'));
       setTimeout(() => setCopied(false), 2000);
     });
   };
@@ -83,7 +85,7 @@ export function ShareModal({
 
     const subject = encodeURIComponent(`FIDARAR AI: ${conversationTitle}`);
     const body = encodeURIComponent(
-      `আমি এই কথোপকথন আপনার সাথে শেয়ার করতে চাই:\n\n${generatedUrl}`
+      `${t('I want to share this conversation with you:', 'আমি এই কথোপকথন আপনার সাথে শেয়ার করতে চাই:')}\n\n${generatedUrl}`
     );
     window.open(`mailto:?subject=${subject}&body=${body}`);
   };
@@ -94,7 +96,7 @@ export function ShareModal({
   const handleSocialShare = (platform: 'twitter' | 'facebook') => {
     if (!generatedUrl) return;
 
-    const text = encodeURIComponent(`আমি এই AI কথোপকথন FIDARAR AI এ শেয়ার করছি: ${conversationTitle}`);
+    const text = encodeURIComponent(`${t('I am sharing this AI conversation on FIDARAR AI:', 'আমি এই AI কথোপকথন FIDARAR AI এ শেয়ার করছি:')} ${conversationTitle}`);
     const url = encodeURIComponent(generatedUrl);
 
     let shareUrl = '';
@@ -112,17 +114,17 @@ export function ShareModal({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        <Button variant="outline" size="sm" className="min-h-11 gap-2">
           <Share2 className="w-4 h-4" />
-          শেয়ার করুন
+          {t('Share', 'শেয়ার করুন')}
         </Button>
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>কথোপকথন শেয়ার করুন</DialogTitle>
+          <DialogTitle>{t('Share conversation', 'কথোপকথন শেয়ার করুন')}</DialogTitle>
           <DialogDescription>
-            এই কথোপকথন অন্যদের সাথে শেয়ার করার জন্য একটি লিংক তৈরি করুন
+            {t('Create a link to share this conversation with others', 'এই কথোপকথন অন্যদের সাথে শেয়ার করার জন্য একটি লিংক তৈরি করুন')}
           </DialogDescription>
         </DialogHeader>
 
@@ -134,13 +136,13 @@ export function ShareModal({
               disabled={isGenerating}
               className="w-full bg-blue-600 hover:bg-blue-700"
             >
-              {isGenerating ? 'তৈরি করছি...' : 'শেয়ার লিংক তৈরি করুন'}
+              {isGenerating ? t('Creating...', 'তৈরি করছি...') : t('Create share link', 'শেয়ার লিংক তৈরি করুন')}
             </Button>
           ) : (
             <>
               {/* লিংক ডিসপ্লে */}
-              <div className="flex items-center gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                <Link2 className="w-4 h-4 text-slate-500 flex-shrink-0" />
+              <div className="flex items-center gap-2 bg-muted p-3 rounded-lg border border-border">
+                <Link2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                 <Input
                   readOnly
                   value={generatedUrl}
@@ -162,7 +164,7 @@ export function ShareModal({
 
               {/* শেয়ার অপশন */}
               <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-700">শেয়ার করুন:</p>
+                <p className="text-sm font-medium text-foreground">{t('Share via:', 'শেয়ার করুন:')}</p>
                 
                 <div className="grid grid-cols-2 gap-2">
                   <Button
@@ -172,7 +174,7 @@ export function ShareModal({
                     className="gap-2"
                   >
                     <Mail className="w-4 h-4" />
-                    ইমেইল
+                    {t('Email', 'ইমেইল')}
                   </Button>
 
                   <Button
@@ -184,7 +186,7 @@ export function ShareModal({
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M23 3a10.9 10.9 0 01-3.14 1.53 4.48 4.48 0 00-7.86 3v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2s9 5 20 5a9.5 9.5 0 00-9-5.5c4.75 2.25 7-7 7-7z" />
                     </svg>
-                    টুইটার
+                    {t('Twitter', 'টুইটার')}
                   </Button>
 
                   <Button
@@ -196,7 +198,7 @@ export function ShareModal({
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M18 2h-3a6 6 0 00-6 6v3H7v4h2v8h4v-8h3l1-4h-4V8a2 2 0 012-2h3z" />
                     </svg>
-                    ফেসবুক
+                    {t('Facebook', 'ফেসবুক')}
                   </Button>
                 </div>
               </div>
@@ -208,15 +210,15 @@ export function ShareModal({
                 onClick={() => setGeneratedUrl(null)}
                 className="w-full"
               >
-                নতুন লিংক তৈরি করুন
+                {t('Create a new link', 'নতুন লিংক তৈরি করুন')}
               </Button>
             </>
           )}
 
           {/* তথ্য */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <p className="text-xs text-blue-700">
-              💡 <strong>টিপ:</strong> শেয়ার করা লিংক যে কেউ দেখতে পারবে। সংবেদনশীল তথ্য শেয়ার করবেন না।
+          <div className="bg-muted border border-border rounded-lg p-3">
+            <p className="text-xs text-muted-foreground">
+              💡 <strong>{t('Tip:', 'টিপ:')}</strong> {t('Anyone with the shared link can view it. Do not share sensitive information.', 'শেয়ার করা লিংক যে কেউ দেখতে পারবে। সংবেদনশীল তথ্য শেয়ার করবেন না।')}
             </p>
           </div>
         </div>

@@ -4,6 +4,7 @@ import {
   appendSources,
   formatSourcesBlock,
   stripModelSourcesBlock,
+  toSourceItems,
   type WebSearchResult,
 } from "./webSearch.js";
 
@@ -61,7 +62,7 @@ const result = (title: string, url: string): WebSearchResult => ({
 });
 
 describe("server-side sources block", () => {
-  it("formats Bangla and English blocks, max 3, deduped", () => {
+  it("formats Bangla and English blocks, max 5, deduped", () => {
     const results = [
       result("জাতীয় সংসদ ভবন", "https://bn.wikipedia.org/wiki/জাতীয়_সংসদ_ভবন"),
       result("Duplicate", "https://bn.wikipedia.org/wiki/জাতীয়_সংসদ_ভবন"),
@@ -74,9 +75,9 @@ describe("server-side sources block", () => {
     expect(bn).toContain(
       "- [জাতীয় সংসদ ভবন](https://bn.wikipedia.org/wiki/জাতীয়_সংসদ_ভবন)"
     );
-    expect(bn.match(/^- \[/gm)).toHaveLength(3);
+    expect(bn.match(/^- \[/gm)).toHaveLength(4);
     expect(bn).not.toContain("Duplicate");
-    expect(bn).not.toContain("Extra");
+    expect(bn).toContain("Extra");
     expect(formatSourcesBlock(results, "en")).toContain("\n\nSources:\n");
   });
 
@@ -117,5 +118,55 @@ describe("server-side sources block", () => {
     expect(stripModelSourcesBlock("সূত্র: বইটি ভালো। আরও কথা।")).toBe(
       "সূত্র: বইটি ভালো। আরও কথা।"
     );
+  });
+
+  it("toSourceItems carries title/source/snippet/date for cards", () => {
+    const items = toSourceItems([
+      {
+        title: "খবরের শিরোনাম",
+        url: "https://www.prothomalo.com/bangladesh/x",
+        snippet: "(2027-01-02) ছোট বর্ণনা",
+        source: "প্রথম আলো",
+        date: "2027-01-02",
+      },
+      {
+        title: "Dup",
+        url: "https://www.prothomalo.com/bangladesh/x",
+        snippet: "",
+        source: "প্রথম আলো",
+      },
+    ]);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toEqual({
+      title: "খবরের শিরোনাম",
+      url: "https://www.prothomalo.com/bangladesh/x",
+      source: "প্রথম আলো",
+      snippet: "ছোট বর্ণনা",
+      date: "2027-01-02",
+    });
+  });
+
+  it("persisted block carries structured sources for card reload", () => {
+    const final = appendSources(
+      "উত্তর।",
+      [
+        {
+          title: "ঢাকা",
+          url: "https://bn.wikipedia.org/wiki/ঢাকা",
+          snippet: "রাজধানী",
+          source: "বাংলা উইকিপিডিয়া",
+        },
+      ],
+      "bn"
+    );
+    const comment = final.match(/<!--fidarar-sources:([A-Za-z0-9+/=]+)-->/);
+    expect(comment).not.toBeNull();
+    const items = JSON.parse(
+      Buffer.from(comment![1], "base64").toString("utf8")
+    );
+    expect(items[0].source).toBe("বাংলা উইকিপিডিয়া");
+    expect(items[0].snippet).toBe("রাজধানী");
+    // History fed back to the model has no sources block/comment.
+    expect(stripModelSourcesBlock(final)).toBe("উত্তর।");
   });
 });

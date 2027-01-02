@@ -17,7 +17,11 @@ import {
 } from "./platformState.js";
 import { checkRateLimit } from "./routers/featureGuard.js";
 import { fidararSystemPrompt } from "./fidararPrompt.js";
-import { appendSources } from "./webSearch.js";
+import {
+  appendSources,
+  stripModelSourcesBlock,
+  toSourceItems,
+} from "./webSearch.js";
 import { groundingFor } from "./chatGrounding.js";
 import { dateTimeAnswer } from "./dateAnswer.js";
 import {
@@ -36,7 +40,8 @@ import {
  *
  * Events (one JSON object per SSE data frame):
  *   { type: "searching" }          web search started (factual question)
- *   { type: "delta", text }        token chunk
+ *   { type: "delta", text }        token chunk (answer text only)
+ *   { type: "sources", items }     source cards for the answer
  *   { type: "done", mode }         mode: "live" | "demo"
  *   { type: "error", message }     friendly bilingual message, no raw detail
  */
@@ -150,7 +155,10 @@ export function registerChatStream(app: Express) {
             row.role === "user" || row.role === "assistant"
         )
         .slice(-20)
-        .map(row => ({ role: row.role, content: row.content }));
+        .map(row => ({
+          role: row.role,
+          content: stripModelSourcesBlock(row.content),
+        }));
       // On regenerate the last assistant reply is being replaced.
       if (
         regenerate &&
@@ -210,16 +218,21 @@ export function registerChatStream(app: Express) {
         const grounding = await groundingFor(message, () =>
           send({ type: "searching" })
         );
+        const demoAnswer = grounding.directAnswer || fullText;
+        // Saved form keeps the persisted sources block; the stream
+        // sends clean text plus a sources event for the cards.
         fullText =
-          appendSources(
-            grounding.directAnswer || fullText,
-            grounding.results,
-            language
-          ) + grounding.demoNote;
-        // Chunk the demo reply so the UI streams the same way.
-        for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
+          appendSources(demoAnswer, grounding.results, language) +
+          grounding.demoNote;
+        const demoStreamText =
+          stripModelSourcesBlock(demoAnswer) + grounding.demoNote;
+        for (const chunk of demoStreamText.match(/[\s\S]{1,24}/g) ?? []) {
           if (abort.signal.aborted) break;
           send({ type: "delta", text: chunk });
+        }
+        const demoSources = toSourceItems(grounding.results);
+        if (demoSources.length > 0) {
+          send({ type: "sources", items: demoSources });
         }
         recordUsage("chat", "success", Date.now() - chatStartedAt);
         send({ type: "done", mode: "demo" });
@@ -240,9 +253,14 @@ export function registerChatStream(app: Express) {
             searchResults,
             language
           );
-          for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
+          const directText = stripModelSourcesBlock(grounding.directAnswer);
+          for (const chunk of directText.match(/[\s\S]{1,24}/g) ?? []) {
             if (abort.signal.aborted) break;
             send({ type: "delta", text: chunk });
+          }
+          const directSources = toSourceItems(searchResults);
+          if (directSources.length > 0) {
+            send({ type: "sources", items: directSources });
           }
           recordUsage("chat", "success", Date.now() - chatStartedAt);
           send({ type: "done", mode: "live" });
@@ -282,9 +300,17 @@ export function registerChatStream(app: Express) {
           flushSafe();
         }
         if (!abort.signal.aborted) {
+          // Stream only the clean answer; sources go as their own
+          // event for the card UI. The saved form keeps the
+          // persisted sources block so reload shows the same cards.
+          const cleanText = stripModelSourcesBlock(fullText);
+          if (cleanText.length > flushed) {
+            send({ type: "delta", text: cleanText.slice(flushed) });
+          }
           fullText = appendSources(fullText, searchResults, language);
-          if (fullText.length > flushed) {
-            send({ type: "delta", text: fullText.slice(flushed) });
+          const sources = toSourceItems(searchResults);
+          if (sources.length > 0) {
+            send({ type: "sources", items: sources });
           }
         }
         recordUsage("chat", "success", Date.now() - chatStartedAt);

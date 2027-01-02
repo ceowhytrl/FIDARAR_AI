@@ -203,6 +203,7 @@ export function parseYouTubeSearchResponse(
         .slice(0, 300),
       url: `https://www.youtube.com/watch?v=${videoId}`,
       source: "YouTube",
+      ...(date ? { date } : {}),
     });
   }
   return results;

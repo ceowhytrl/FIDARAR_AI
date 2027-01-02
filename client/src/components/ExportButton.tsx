@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Download, FileJson, FileText, Sheet, FileCode } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 /**
  * চ্যাট এক্সপোর্ট বোতাম কম্পোনেন্ট
@@ -28,6 +29,8 @@ export function ExportButton({
   isLoading = false
 }: ExportButtonProps) {
   const [exporting, setExporting] = useState(false);
+  const { t, lang } = useLanguage();
+  const locale = lang === 'bn' ? 'bn-BD' : 'en-GB';
 
   /**
    * JSON হিসাবে এক্সপোর্ট করুন
@@ -52,10 +55,10 @@ export function ExportButton({
       const jsonString = JSON.stringify(exportData, null, 2);
       const blob = new Blob([jsonString], { type: 'application/json' });
       downloadFile(blob, `${conversationTitle}_${new Date().toISOString().split('T')[0]}.json`);
-      toast.success('JSON হিসাবে এক্সপোর্ট করা হয়েছে');
+      toast.success(t('Exported as JSON', 'JSON হিসাবে এক্সপোর্ট করা হয়েছে'));
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('এক্সপোর্ট ব্যর্থ হয়েছে');
+      toast.error(t('Export failed', 'এক্সপোর্ট ব্যর্থ হয়েছে'));
     } finally {
       setExporting(false);
     }
@@ -67,12 +70,12 @@ export function ExportButton({
   const handleExportCSV = async () => {
     try {
       setExporting(true);
-      const headers = ['ক্রম', 'ভূমিকা', 'বার্তা', 'সময়'];
+      const headers = [t('No.', 'ক্রম'), t('Role', 'ভূমিকা'), t('Message', 'বার্তা'), t('Time', 'সময়')];
       const rows = messages.map((msg, index) => [
         index + 1,
-        msg.role === 'user' ? 'ব্যবহারকারী' : 'সহায়ক',
+        msg.role === 'user' ? t('User', 'ব্যবহারকারী') : t('Assistant', 'সহায়ক'),
         `"${msg.content.replace(/"/g, '""')}"`,
-        new Date(msg.createdAt).toLocaleString('bn-BD')
+        new Date(msg.createdAt).toLocaleString(locale)
       ]);
 
       const csvContent = [
@@ -82,10 +85,10 @@ export function ExportButton({
 
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       downloadFile(blob, `${conversationTitle}_${new Date().toISOString().split('T')[0]}.csv`);
-      toast.success('CSV হিসাবে এক্সপোর্ট করা হয়েছে');
+      toast.success(t('Exported as CSV', 'CSV হিসাবে এক্সপোর্ট করা হয়েছে'));
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('এক্সপোর্ট ব্যর্থ হয়েছে');
+      toast.error(t('Export failed', 'এক্সপোর্ট ব্যর্থ হয়েছে'));
     } finally {
       setExporting(false);
     }
@@ -101,28 +104,28 @@ export function ExportButton({
 
       lines.push(`# ${conversationTitle}`);
       lines.push('');
-      lines.push(`**তৈরি**: ${new Date().toLocaleString('bn-BD')}`);
-      lines.push(`**মোট বার্তা**: ${messages.length}`);
+      lines.push(`**${t('Created', 'তৈরি')}**: ${new Date().toLocaleString(locale)}`);
+      lines.push(`**${t('Total messages', 'মোট বার্তা')}**: ${messages.length}`);
       lines.push('');
       lines.push('---');
       lines.push('');
 
       messages.forEach((msg, index) => {
         const roleEmoji = msg.role === 'user' ? '👤' : '🤖';
-        const roleLabel = msg.role === 'user' ? 'ব্যবহারকারী' : 'সহায়ক';
+        const roleLabel = msg.role === 'user' ? t('User', 'ব্যবহারকারী') : t('Assistant', 'সহায়ক');
         
         lines.push(`### ${roleEmoji} ${roleLabel}`);
         lines.push(msg.content);
-        lines.push(`*${new Date(msg.createdAt).toLocaleTimeString('bn-BD')}*`);
+        lines.push(`*${new Date(msg.createdAt).toLocaleTimeString(locale)}*`);
         lines.push('');
       });
 
       const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
       downloadFile(blob, `${conversationTitle}_${new Date().toISOString().split('T')[0]}.md`);
-      toast.success('Markdown হিসাবে এক্সপোর্ট করা হয়েছে');
+      toast.success(t('Exported as Markdown', 'Markdown হিসাবে এক্সপোর্ট করা হয়েছে'));
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('এক্সপোর্ট ব্যর্থ হয়েছে');
+      toast.error(t('Export failed', 'এক্সপোর্ট ব্যর্থ হয়েছে'));
     } finally {
       setExporting(false);
     }
@@ -139,25 +142,25 @@ export function ExportButton({
       lines.push(conversationTitle);
       lines.push('='.repeat(conversationTitle.length));
       lines.push('');
-      lines.push(`তৈরি: ${new Date().toLocaleString('bn-BD')}`);
-      lines.push(`মোট বার্তা: ${messages.length}`);
+      lines.push(`${t('Created', 'তৈরি')}: ${new Date().toLocaleString(locale)}`);
+      lines.push(`${t('Total messages', 'মোট বার্তা')}: ${messages.length}`);
       lines.push('');
       lines.push('-'.repeat(50));
       lines.push('');
 
       messages.forEach((msg) => {
-        const roleLabel = msg.role === 'user' ? '[ব্যবহারকারী]' : '[সহায়ক]';
-        lines.push(`${roleLabel} ${new Date(msg.createdAt).toLocaleTimeString('bn-BD')}`);
+        const roleLabel = msg.role === 'user' ? `[${t('User', 'ব্যবহারকারী')}]` : `[${t('Assistant', 'সহায়ক')}]`;
+        lines.push(`${roleLabel} ${new Date(msg.createdAt).toLocaleTimeString(locale)}`);
         lines.push(msg.content);
         lines.push('');
       });
 
       const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
       downloadFile(blob, `${conversationTitle}_${new Date().toISOString().split('T')[0]}.txt`);
-      toast.success('টেক্সট হিসাবে এক্সপোর্ট করা হয়েছে');
+      toast.success(t('Exported as text', 'টেক্সট হিসাবে এক্সপোর্ট করা হয়েছে'));
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('এক্সপোর্ট ব্যর্থ হয়েছে');
+      toast.error(t('Export failed', 'এক্সপোর্ট ব্যর্থ হয়েছে'));
     } finally {
       setExporting(false);
     }
@@ -170,10 +173,10 @@ export function ExportButton({
           variant="outline"
           size="sm"
           disabled={isLoading || exporting || messages.length === 0}
-          className="gap-2"
+          className="min-h-11 gap-2"
         >
           <Download className="w-4 h-4" />
-          এক্সপোর্ট
+          {t('Export', 'এক্সপোর্ট')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
@@ -196,7 +199,7 @@ export function ExportButton({
 
         <DropdownMenuItem onClick={handleExportText} disabled={exporting}>
           <FileText className="w-4 h-4 mr-2" />
-          <span>টেক্সট</span>
+          <span>{t('Text', 'টেক্সট')}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
