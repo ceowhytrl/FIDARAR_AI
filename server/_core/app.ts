@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth.js";
 import { handleSSLCommerzWebhook } from "../sslcommerzWebhook.js";
 import webhookRouter from "../webhookEndpoints.js";
 import { registerChatStream } from "../chatStream.js";
+import { registerAdminPanel } from "../adminPanel.js";
 import { ENV } from "./env.js";
 
 /**
@@ -54,6 +55,9 @@ export function createApiApp() {
 
   // Streaming chat (SSE) for guest + saved conversations.
   registerChatStream(app);
+
+  // Admin Panel API (separate from user chat; password + signed cookie).
+  registerAdminPanel(app);
 
   const upload = multer({
     storage: multer.memoryStorage(),

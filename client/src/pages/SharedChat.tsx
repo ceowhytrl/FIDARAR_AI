@@ -57,7 +57,7 @@ export default function SharedChat() {
         const demoData: SharedConversation = {
           id: parseInt(shareId),
           title: 'শেয়ার করা কথোপকথন',
-          model: 'ChatGPT',
+          model: 'FIDARAR Fast',
           createdAt: new Date().toLocaleString('bn-BD'),
           messages: [
             {
@@ -70,7 +70,7 @@ export default function SharedChat() {
               id: 2,
               role: 'assistant',
               content: 'আমি একটি AI সহায়ক। আমি আপনাকে বিভিন্ন প্রশ্নের উত্তর দিতে এবং কাজ করতে সাহায্য করতে পারি।',
-              modelUsed: 'ChatGPT',
+              modelUsed: 'FIDARAR Fast',
               timestamp: Date.now() - 5000
             },
             {

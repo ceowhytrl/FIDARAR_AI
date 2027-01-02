@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
  * AI মডেল চ্যাট হুক - tRPC সাথে ইন্টিগ্রেশন
  */
 
-export type AIModel = 'chatgpt' | 'gemini' | 'claude' | 'perplexity' | 'grok';
+export type AIModel = 'fidarar-fast' | 'fidarar-smart' | 'fidarar-pro';
 
 export interface AIMessage {
   role: 'user' | 'assistant' | 'system';
@@ -14,15 +14,15 @@ export interface AIMessage {
 
 export interface AIResponse {
   model: AIModel;
-  modelName: string;
+  modelName?: string;
   content: string;
   tokens: number;
   responseTime: number;
-  error?: string;
+  error?: string | null;
 }
 
 export function useAIModels() {
-  const [selectedModel, setSelectedModel] = useState<AIModel>('chatgpt');
+  const [selectedModel, setSelectedModel] = useState<AIModel>('fidarar-fast');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -176,7 +176,7 @@ export function useAIModels() {
 /**
  * সিম্পল চ্যাট হুক - শুধুমাত্র বর্তমান মডেল দিয়ে চ্যাট করুন
  */
-export function useAIChatSimple(model: AIModel = 'chatgpt') {
+export function useAIChatSimple(model: AIModel = 'fidarar-fast') {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

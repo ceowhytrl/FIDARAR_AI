@@ -37,7 +37,7 @@ export default function CreditsPage() {
       case "agent-step":
         return t("AI Agent step", "AI এজেন্টের ধাপ");
       case "multi-ai-compare":
-        return t("Multi-AI compare", "মাল্টি-AI তুলনা");
+        return t("Model compare", "মডেল তুলনা");
       case "daily-allowance":
         return t("Daily credits", "দৈনিক ক্রেডিট");
       default:

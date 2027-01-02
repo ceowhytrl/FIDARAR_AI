@@ -32,7 +32,7 @@ import APIRateLimitingDashboard from "./pages/APIRateLimitingDashboard";
 import DashboardWidgets from "./pages/DashboardWidgets";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import { LanguageSelector } from "./components/LanguageSelector";
-import AdminDashboard from "./pages/AdminDashboard";
+import AdminPanelPage from "./pages/AdminPanelPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -119,7 +119,7 @@ function Router() {
       <Route path="/analytics-charts" component={AnalyticsCharts} />
       <Route path="/api-rate-limiting" component={APIRateLimitingDashboard} />
       <Route path="/dashboard-widgets" component={DashboardWidgets} />
-      <Route path="/admin" component={AdminDashboard} />
+      <Route path="/admin" component={AdminPanelPage} />
       <Route path="/website-builder" component={WebsiteBuilderPage} />
       <Route path="/ai-agent" component={AiAgentPage} />
       <Route path="/multi-ai" component={MultiAiPage} />
@@ -178,6 +178,19 @@ function Header() {
   );
 }
 
+function Shell() {
+  const [location] = useLocation();
+  const isAdmin = location === "/admin";
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      {!isAdmin && <Header />}
+      <main className="flex-1">
+        <Router />
+      </main>
+    </div>
+  );
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -185,12 +198,7 @@ function App() {
         <LanguageProvider>
           <TooltipProvider>
             <Toaster />
-            <div className="flex min-h-screen flex-col bg-background text-foreground">
-              <Header />
-              <main className="flex-1">
-                <Router />
-              </main>
-            </div>
+<Shell />
           </TooltipProvider>
         </LanguageProvider>
       </ThemeProvider>

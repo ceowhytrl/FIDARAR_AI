@@ -16,7 +16,6 @@ import {
   Globe,
   Bot,
   Scale,
-  Activity,
   Coins,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -85,13 +84,8 @@ export const SettingsMenu: React.FC = () => {
     },
     {
       icon: Scale,
-      label: t("Multi-AI Compare", "মাল্টি-AI তুলনা"),
+      label: t("Compare models", "মডেল তুলনা"),
       action: go("/multi-ai"),
-    },
-    {
-      icon: Activity,
-      label: t("Model Status", "মডেলের অবস্থা"),
-      action: go("/model-status"),
     },
     {
       icon: Coins,

@@ -12,7 +12,6 @@ import {
   Globe,
   Bot,
   Scale,
-  Activity,
   Coins,
   LayoutDashboard,
 } from "lucide-react";
@@ -90,21 +89,12 @@ export default function Home() {
     },
     {
       icon: Scale,
-      title: t("Multi-AI", "মাল্টি-AI"),
+      title: t("Compare", "তুলনা"),
       description: t(
-        "Compare answers from every connected AI.",
-        "যুক্ত সব AI-এর উত্তর তুলনা করো।"
+        "Compare FIDARAR model answers side by side.",
+        "FIDARAR মডেলের উত্তর পাশাপাশি তুলনা করো।"
       ),
       href: "/multi-ai",
-    },
-    {
-      icon: Activity,
-      title: t("Status", "অবস্থা"),
-      description: t(
-        "Which AI models are live right now.",
-        "কোন AI মডেল এখন লাইভ আছে।"
-      ),
-      href: "/model-status",
     },
     {
       icon: Coins,

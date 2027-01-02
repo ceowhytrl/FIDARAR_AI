@@ -125,25 +125,34 @@ describe.skipIf(!noAiKey)("restored features without an AI key stay honest", () 
     expect(result.steps).toEqual([]);
   });
 
-  it("multi-ai lists every provider as not configured", async () => {
+  it("model compare lists FIDARAR variants as not configured", async () => {
     const caller = appRouter.createCaller(guestContext());
     const result = await caller.multiAi.compare({
       question: "Hello?",
       language: "en",
     });
     expect(result.mode).toBe("not-configured");
-    expect(result.results.length).toBeGreaterThanOrEqual(4);
+    expect(result.results.map(r => r.id)).toEqual([
+      "fidarar-fast",
+      "fidarar-smart",
+      "fidarar-pro",
+    ]);
     expect(result.results.every(r => r.answer === null)).toBe(true);
   });
 });
 
 describe("model status + credits status endpoints", () => {
-  it("model status returns providers and platform flags", async () => {
+  it("public model status returns FIDARAR variants only", async () => {
     const caller = appRouter.createCaller(guestContext());
     const result = await caller.modelStatus.status();
-    expect(result.providers.length).toBeGreaterThanOrEqual(4);
-    expect(typeof result.platform.database).toBe("boolean");
-    expect(typeof result.platform.credits).toBe("boolean");
+    expect(result.variants.map(v => v.name)).toEqual([
+      "FIDARAR Fast",
+      "FIDARAR Smart",
+      "FIDARAR Pro",
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(
+      /openai|gemini|groq|hugging\s?face|gpt-|llama/i
+    );
   });
 
   it.skipIf(!noDb)("credits status is honestly unconfigured without a DB", async () => {

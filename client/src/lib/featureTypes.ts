@@ -9,7 +9,7 @@ import type { AppRouter } from "../../../server/routers";
  */
 type Outputs = inferRouterOutputs<AppRouter>;
 
-export type ProviderStatus = Outputs["modelStatus"]["status"]["providers"][number];
+export type ModelVariant = Outputs["modelStatus"]["status"]["variants"][number];
 export type ModelStatus = Outputs["modelStatus"]["status"];
 export type MultiAiResult = Outputs["multiAi"]["compare"]["results"][number];
 export type CreditStatus = Outputs["creditDeduction"]["status"];

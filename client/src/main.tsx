@@ -21,7 +21,7 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   // Only bounce to login from pages that need an account; public pages
   // (home, pricing, demo chat) must stay open.
-  const publicPaths = ["/", "/login", "/signup", "/forgot-password", "/payment", "/pricing", "/terms", "/privacy", "/website-builder", "/ai-agent", "/multi-ai", "/model-status", "/credits", "/community", "/challenges", "/templates"];
+  const publicPaths = ["/", "/login", "/signup", "/forgot-password", "/payment", "/pricing", "/terms", "/privacy", "/website-builder", "/ai-agent", "/multi-ai", "/model-status", "/credits", "/admin", "/community", "/challenges", "/templates"];
   if (publicPaths.includes(window.location.pathname)) return;
   window.location.href = getLoginUrl();
 };

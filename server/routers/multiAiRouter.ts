@@ -1,23 +1,23 @@
 import { z } from "zod";
 import { publicProcedure, router } from "../_core/trpc.js";
 import {
-  getProviderStatuses,
-  invokeLLMWithProvider,
+  getPublicModelVariants,
+  invokeLLM,
+  isAiConfigured,
+  type ModelVariantId,
 } from "../_core/llm.js";
 import { answerText, guardFeature } from "./featureGuard.js";
 import { deductForOperation, isCreditsConfigured } from "../creditSystem.js";
 
 /**
- * Multi-AI comparison (restored feature, rebuilt without Manus).
+ * Model comparison: the same question answered side by side by the
+ * FIDARAR model variants (Fast / Smart; Pro is coming soon).
  *
- * The same question goes to every provider that actually has a key on
- * the server, in parallel, and the answers come back side by side.
- * Providers without a key are listed as not configured — their column
- * is never filled with a fake answer. Keys never reach the client;
- * only provider name, model name and status do.
+ * Users only ever see FIDARAR variant names — which provider runs a
+ * variant is admin-only information.
  */
 export const multiAiRouter = router({
-  providers: publicProcedure.query(() => getProviderStatuses()),
+  variants: publicProcedure.query(() => getPublicModelVariants()),
 
   compare: publicProcedure
     .input(
@@ -29,24 +29,29 @@ export const multiAiRouter = router({
     .mutation(async ({ ctx, input }) => {
       guardFeature(ctx, "multi-ai", 10, 10 * 60 * 1000, input.language);
 
-      const statuses = getProviderStatuses();
-      const configured = statuses.filter(p => p.configured);
+      const variants = getPublicModelVariants();
+      const blank = (
+        state: "coming-soon" | "unavailable" | "error"
+      ) =>
+        variants.map(variant => ({
+          id: variant.id,
+          name: variant.name,
+          state:
+            variant.state === "coming-soon"
+              ? ("coming-soon" as const)
+              : state,
+          answer: null as string | null,
+          latencyMs: null as number | null,
+        }));
 
-      if (configured.length === 0) {
+      if (!isAiConfigured()) {
         return {
           mode: "not-configured" as const,
           message:
             input.language === "bn"
-              ? "কোনো AI প্রোভাইডারের কী বসানো হয়নি, তাই তুলনা করা যাচ্ছে না।"
-              : "No AI provider key is set on the server, so there is nothing to compare yet.",
-          results: statuses.map(p => ({
-            id: p.id,
-            name: p.name,
-            model: p.model,
-            state: "not-configured" as const,
-            answer: null,
-            latencyMs: null,
-          })),
+              ? "FIDARAR AI এখনো চালু হয়নি, তাই তুলনা করা যাচ্ছে না।"
+              : "FIDARAR AI is not switched on yet, so there is nothing to compare.",
+          results: blank("unavailable"),
         };
       }
 
@@ -59,35 +64,35 @@ export const multiAiRouter = router({
               input.language === "bn"
                 ? `আজকের ক্রেডিট শেষ (বাকি ${charge.balance})।`
                 : `Out of credits for today (${charge.balance} left).`,
-            results: statuses.map(p => ({
-              id: p.id,
-              name: p.name,
-              model: p.model,
-              state: p.configured
-                ? ("error" as const)
-                : ("not-configured" as const),
-              answer: null,
-              latencyMs: null,
-            })),
+            results: blank("error"),
           };
         }
       }
 
       const results = await Promise.all(
-        statuses.map(async provider => {
-          if (!provider.configured) {
+        variants.map(async variant => {
+          if (variant.state === "coming-soon") {
             return {
-              id: provider.id,
-              name: provider.name,
-              model: provider.model,
-              state: "not-configured" as const,
+              id: variant.id,
+              name: variant.name,
+              state: "coming-soon" as const,
+              answer: null,
+              latencyMs: null,
+            };
+          }
+          if (variant.state !== "available") {
+            return {
+              id: variant.id,
+              name: variant.name,
+              state: "unavailable" as const,
               answer: null,
               latencyMs: null,
             };
           }
           const started = Date.now();
           try {
-            const result = await invokeLLMWithProvider(provider.id, {
+            const result = await invokeLLM({
+              variant: variant.id as ModelVariantId,
               messages: [
                 {
                   role: "system",
@@ -98,19 +103,17 @@ export const multiAiRouter = router({
               ],
             });
             return {
-              id: provider.id,
-              name: provider.name,
-              model: provider.model,
+              id: variant.id,
+              name: variant.name,
               state: "live" as const,
               answer: answerText(result),
               latencyMs: Date.now() - started,
             };
           } catch (error) {
-            console.error(`[MultiAI] ${provider.name} failed:`, error);
+            console.error(`[ModelCompare] ${variant.id} failed:`, error);
             return {
-              id: provider.id,
-              name: provider.name,
-              model: provider.model,
+              id: variant.id,
+              name: variant.name,
               state: "error" as const,
               answer: null,
               latencyMs: Date.now() - started,

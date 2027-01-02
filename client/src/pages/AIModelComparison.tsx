@@ -6,8 +6,8 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 
-type AIModel = "chatgpt" | "gemini" | "claude" | "perplexity" | "grok";
-const MODEL_IDS: AIModel[] = ["chatgpt", "gemini", "claude", "perplexity", "grok"];
+type AIModel = "fidarar-fast" | "fidarar-smart" | "fidarar-pro";
+const MODEL_IDS: AIModel[] = ["fidarar-fast", "fidarar-smart", "fidarar-pro"];
 
 /**
  * Compare real model responses. The model list comes from the server
@@ -16,10 +16,10 @@ const MODEL_IDS: AIModel[] = ["chatgpt", "gemini", "claude", "perplexity", "grok
  * only what the server actually returned for this prompt.
  */
 export function AIModelComparison() {
-  const [selectedModels, setSelectedModels] = useState<AIModel[]>(["chatgpt", "gemini", "claude"]);
+  const [selectedModels, setSelectedModels] = useState<AIModel[]>(["fidarar-fast", "fidarar-smart"]);
   const [prompt, setPrompt] = useState("");
   const [results, setResults] = useState<
-    { model: string; modelName: string; content: string; tokens: number; responseTime: number; error?: string }[]
+    { model: string; modelName: string; content: string; tokens: number; responseTime: number; error?: string | null }[]
   >([]);
 
   const availableModelsQuery = trpc.aiModels.getAvailableModels.useQuery(undefined, { retry: false });

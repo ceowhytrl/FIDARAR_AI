@@ -1,6 +1,12 @@
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { demoReply, isAiConfigured, streamLLM } from "./_core/llm.js";
+import {
+  demoReply,
+  getPublicModelVariants,
+  isAiConfigured,
+  isModelVariantId,
+  streamLLM,
+} from "./_core/llm.js";
 import { sdk } from "./_core/sdk.js";
 import {
   addMessage,
@@ -47,6 +53,7 @@ const bodySchema = z.object({
   conversationId: z.number().int().positive().optional(),
   personality: z.string().max(50).optional(),
   regenerate: z.boolean().optional(),
+  variant: z.string().max(50).optional(),
 });
 
 function friendlyError(message: string): string {
@@ -64,8 +71,9 @@ export function registerChatStream(app: Express) {
         code: "BAD_REQUEST",
       });
     }
-    const { message, history, conversationId, personality, regenerate } =
+    const { message, history, conversationId, personality, regenerate, variant } =
       parsed.data;
+    const variantId = isModelVariantId(variant) ? variant : undefined;
 
     // Saved-conversation mode requires the signed-in owner.
     let savedHistory: Array<{ role: "user" | "assistant"; content: string }> | null =
@@ -122,7 +130,17 @@ export function registerChatStream(app: Express) {
 
     let fullText = "";
     try {
-      if (!isAiConfigured()) {
+      const variantState = variantId
+        ? getPublicModelVariants().find(v => v.id === variantId)?.state
+        : undefined;
+      if (variantState === "coming-soon" || variantState === "unavailable") {
+        send({
+          type: "error",
+          message: /[\u0980-\u09FF]/.test(message)
+            ? "এই FIDARAR মডেল এখন পাওয়া যাচ্ছে না। অন্য মডেল বেছে আবার চেষ্টা করো — তোমার বার্তা হারায়নি।"
+            : "This FIDARAR model is not available right now. Choose another model and try again — your message is not lost.",
+        });
+      } else if (!isAiConfigured()) {
         fullText = demoReply(message);
         // Chunk the demo reply so the UI streams the same way.
         for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
@@ -146,6 +164,7 @@ export function registerChatStream(app: Express) {
               },
               ...llmHistory,
             ],
+            variant: variantId,
           },
           abort.signal
         )) {

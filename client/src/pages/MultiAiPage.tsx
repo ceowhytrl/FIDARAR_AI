@@ -5,32 +5,36 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import type { MultiAiResult, ProviderStatus } from "@/lib/featureTypes";
+import type { MultiAiResult, ModelVariant } from "@/lib/featureTypes";
 import { Loader2, Scale } from "lucide-react";
 
 /**
- * Multi-AI comparison (restored feature): one question, answered side
- * by side by every provider that really has a key on the server.
- * Providers without a key say so honestly — no fake answers.
+ * Model comparison: one question, answered side by side by the
+ * FIDARAR model variants. Only FIDARAR names are shown.
  */
 export default function MultiAiPage() {
   const { t, lang } = useLanguage();
   const [question, setQuestion] = useState("");
   const [results, setResults] = useState<MultiAiResult[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const providers = trpc.multiAi.providers.useQuery();
+  const variants = trpc.multiAi.variants.useQuery();
   const compare = trpc.multiAi.compare.useMutation();
 
-  const stateBadge = (state: ProviderStatus["state"] | MultiAiResult["state"]) => {
+  const stateBadge = (state: ModelVariant["state"] | MultiAiResult["state"]) => {
     switch (state) {
       case "live":
+      case "available":
         return <Badge>{t("Live", "লাইভ")}</Badge>;
+      case "coming-soon":
+        return <Badge variant="secondary">{t("Coming soon", "শীঘ্রই আসছে")}</Badge>;
       case "error":
         return <Badge variant="destructive">{t("Error", "সমস্যা")}</Badge>;
-      case "unknown":
-        return <Badge variant="secondary">{t("Key set, not tested yet", "কী আছে, এখনো পরীক্ষা হয়নি")}</Badge>;
+      case "demo":
+        return <Badge variant="secondary">{t("Demo", "ডেমো")}</Badge>;
       default:
-        return <Badge variant="secondary">{t("Not configured", "চালু করা হয়নি")}</Badge>;
+        return (
+          <Badge variant="secondary">{t("Unavailable", "পাওয়া যাচ্ছে না")}</Badge>
+        );
     }
   };
 
@@ -44,23 +48,38 @@ export default function MultiAiPage() {
       });
       setResults(result.results);
       setMessage(result.message);
-      void providers.refetch();
+      void variants.refetch();
     } catch {
-      setMessage(t("Something went wrong. Please try again.", "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করো।"));
+      setMessage(
+        t(
+          "Something went wrong. Please try again.",
+          "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করো।"
+        )
+      );
     }
   };
+
+  const cards =
+    results ??
+    (variants.data ?? []).map(variant => ({
+      id: variant.id,
+      name: variant.name,
+      state: variant.state,
+      answer: null,
+      latencyMs: null,
+    }));
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
       <header className="space-y-2">
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
           <Scale className="h-7 w-7 shrink-0 text-primary" />
-          {t("Multi-AI Compare", "মাল্টি-AI তুলনা")}
+          {t("Compare FIDARAR Models", "FIDARAR মডেল তুলনা")}
         </h1>
         <p className="text-muted-foreground">
           {t(
-            "Ask once and compare answers from every AI provider connected to FIDARAR AI.",
-            "একবার প্রশ্ন করো, FIDARAR AI-এর সাথে যুক্ত সব AI প্রোভাইডারের উত্তর পাশাপাশি তুলনা করো।"
+            "Ask once and compare answers from the FIDARAR models side by side.",
+            "একবার প্রশ্ন করো, FIDARAR মডেলগুলোর উত্তর পাশাপাশি তুলনা করো।"
           )}
         </p>
       </header>
@@ -79,9 +98,11 @@ export default function MultiAiPage() {
           disabled={question.trim().length < 1 || compare.isPending}
           className="min-h-11 w-full sm:w-auto"
         >
-          {compare.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          {compare.isPending ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : null}
           {compare.isPending
-            ? t("Asking every provider…", "সব প্রোভাইডারকে জিজ্ঞেস করা হচ্ছে…")
+            ? t("Asking the models…", "মডেলগুলোকে জিজ্ঞেস করা হচ্ছে…")
             : t("Compare answers", "উত্তর তুলনা করো")}
         </Button>
         {message ? (
@@ -91,51 +112,53 @@ export default function MultiAiPage() {
         ) : null}
       </Card>
 
-      <section className="grid gap-3 sm:grid-cols-2">
-        {(results ??
-          (providers.data ?? []).map(p => ({
-            id: p.id,
-            name: p.name,
-            model: p.model,
-            state: p.state,
-            answer: null,
-            latencyMs: null,
-          }))).map(result => (
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map(result => (
           <Card key={result.id} className="min-w-0 space-y-2 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-semibold">{result.name}</h2>
               {stateBadge(result.state)}
             </div>
-            <p className="break-all text-xs text-muted-foreground">
-              {t("Model", "মডেল")}: {result.model}
-              {result.latencyMs !== null
-                ? ` · ${(result.latencyMs / 1000).toFixed(1)}s`
-                : ""}
-            </p>
+            {result.latencyMs !== null && (
+              <p className="text-xs text-muted-foreground">
+                {(result.latencyMs / 1000).toFixed(1)}s
+              </p>
+            )}
             {result.answer ? (
               <div className="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm leading-relaxed">
                 {result.answer}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                {result.state === "not-configured"
+                {result.state === "coming-soon"
                   ? t(
-                      "No key for this provider on the server yet, so it cannot answer.",
-                      "সার্ভারে এই প্রোভাইডারের কী এখনো বসানো হয়নি, তাই এটা উত্তর দিতে পারবে না।"
+                      "This model is coming soon.",
+                      "এই মডেল শীঘ্রই আসছে।"
                     )
                   : result.state === "error"
                     ? t(
-                        "This provider could not answer this time.",
-                        "এই প্রোভাইডার এবার উত্তর দিতে পারেনি।"
+                        "This model could not answer this time.",
+                        "এই মডেল এবার উত্তর দিতে পারেনি।"
                       )
-                    : t("Ask a question to see its answer here.", "প্রশ্ন করলেই এর উত্তর এখানে দেখবে।")}
+                    : result.state === "unavailable" ||
+                        result.state === "demo"
+                      ? t(
+                          "This model is not available right now.",
+                          "এই মডেল এখন পাওয়া যাচ্ছে না।"
+                        )
+                      : t(
+                          "Ask a question to see its answer here.",
+                          "প্রশ্ন করলেই এর উত্তর এখানে দেখবে।"
+                        )}
               </p>
             )}
           </Card>
         ))}
       </section>
-      {providers.isLoading ? (
-        <p className="text-sm text-muted-foreground">{t("Loading providers…", "প্রোভাইডার লোড হচ্ছে…")}</p>
+      {variants.isLoading ? (
+        <p className="text-sm text-muted-foreground">
+          {t("Loading models…", "মডেল লোড হচ্ছে…")}
+        </p>
       ) : null}
     </div>
   );

@@ -12,6 +12,7 @@ import {
 import { Streamdown } from "streamdown";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { ModelSelector, useModelVariant } from "@/components/ModelSelector";
 
 export interface StreamingChatMessage {
   role: "user" | "assistant";
@@ -44,6 +45,7 @@ export function StreamingChat({
   variant = "card",
 }: StreamingChatProps) {
   const { t, lang } = useLanguage();
+  const model = useModelVariant();
   const [messages, setMessages] = useState<StreamingChatMessage[]>(
     initialMessages ?? []
   );
@@ -150,6 +152,7 @@ export function StreamingChat({
                 .map(m => ({ role: m.role, content: m.content })),
           conversationId,
           personality,
+          variant: model.variant,
           regenerate: regenerate || undefined,
         }),
       });
@@ -271,12 +274,28 @@ export function StreamingChat({
       }
     >
       {!isPage && (
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <span className="font-semibold">FIDARAR AI</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <ModelSelector
+            variants={model.variants}
+            selected={model.selected}
+            onSelect={model.setVariant}
+          />
           {aiMode === "demo" && (
             <Badge variant="secondary">{t("Demo mode", "ডেমো মোড")}</Badge>
           )}
           {aiMode === "live" && <Badge>{t("Live AI", "লাইভ AI")}</Badge>}
+        </div>
+      )}
+
+      {isPage && (
+        <div className="border-b border-border px-4 py-2">
+          <div className="mx-auto max-w-3xl">
+            <ModelSelector
+              variants={model.variants}
+              selected={model.selected}
+              onSelect={model.setVariant}
+            />
+          </div>
         </div>
       )}
 
