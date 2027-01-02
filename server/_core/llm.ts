@@ -403,3 +403,67 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   return (await response.json()) as InvokeResult;
 }
+
+/**
+ * Streaming variant of invokeLLM: yields text deltas as the provider
+ * produces them (OpenAI-compatible SSE). Same provider order and the
+ * same 2048 max_tokens cost guard. Throws a user-safe error message;
+ * provider detail stays in server logs.
+ */
+export async function* streamLLM(
+  params: InvokeParams,
+  signal?: AbortSignal
+): AsyncGenerator<string> {
+  const provider = resolveProvider();
+  if (!provider) {
+    throw new Error("AI is not configured yet");
+  }
+  const payload: Record<string, unknown> = {
+    model: provider.model,
+    messages: params.messages.map(normalizeMessage),
+    stream: true,
+    // Cost guard: cap default answer length so plan pricing stays profitable.
+    max_tokens: params.maxTokens ?? params.max_tokens ?? 2048,
+  };
+  const response = await fetch(provider.url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${provider.apiKey}`,
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    const errorText = await response.text().catch(() => "");
+    console.error(
+      `[AI] ${provider.name} stream failed: ${response.status} ${errorText.slice(0, 500)}`
+    );
+    throw new Error("The AI service could not answer right now. Please try again.");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const data = trimmed.slice(5).trim();
+      if (data === "[DONE]") return;
+      try {
+        const parsed = JSON.parse(data) as {
+          choices?: Array<{ delta?: { content?: string } }>;
+        };
+        const delta = parsed.choices?.[0]?.delta?.content;
+        if (delta) yield delta;
+      } catch {
+        // Ignore keep-alive / partial frames.
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { createContext } from "./context.js";
 import { registerOAuthRoutes } from "./oauth.js";
 import { handleSSLCommerzWebhook } from "../sslcommerzWebhook.js";
 import webhookRouter from "../webhookEndpoints.js";
+import { registerChatStream } from "../chatStream.js";
 import { ENV } from "./env.js";
 
 /**
@@ -50,6 +51,9 @@ export function createApiApp() {
   );
 
   app.use("/api/webhooks", webhookRouter);
+
+  // Streaming chat (SSE) for guest + saved conversations.
+  registerChatStream(app);
 
   const upload = multer({
     storage: multer.memoryStorage(),
