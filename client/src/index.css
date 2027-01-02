@@ -187,3 +187,85 @@
     }
   }
 }
+/* Chat markdown: readable sizes that follow the bubble font size.
+   Streamdown ships small utility sizes (text-sm/text-xs); these
+   descendant rules win on specificity and scale in em, so the
+   normal/large text-size choice scales headings, lists and code
+   together. Long words/links wrap; code blocks and tables scroll
+   sideways instead of overflowing the bubble. */
+.chat-markdown {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.chat-markdown :where(p, li, td, th, blockquote) {
+  font-size: inherit;
+  line-height: inherit;
+}
+.chat-markdown :where(p, ul, ol, blockquote, pre, table) {
+  margin-top: 0.6em;
+  margin-bottom: 0.6em;
+}
+.chat-markdown > :first-child {
+  margin-top: 0;
+}
+.chat-markdown > :last-child {
+  margin-bottom: 0;
+}
+.chat-markdown h1 {
+  font-size: 1.45em;
+  line-height: 1.35;
+  margin: 0.7em 0 0.4em;
+}
+.chat-markdown h2 {
+  font-size: 1.3em;
+  line-height: 1.4;
+  margin: 0.7em 0 0.4em;
+}
+.chat-markdown h3 {
+  font-size: 1.18em;
+  line-height: 1.45;
+  margin: 0.65em 0 0.35em;
+}
+.chat-markdown :where(h4, h5, h6) {
+  font-size: 1.05em;
+  line-height: 1.5;
+  margin: 0.6em 0 0.3em;
+}
+.chat-markdown :where(ul, ol) {
+  padding-left: 1.4em;
+}
+.chat-markdown li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+.chat-markdown a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.chat-markdown code {
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.chat-markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  padding: 0.8em 1em;
+}
+.chat-markdown pre code {
+  font-size: 0.85em;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.chat-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.chat-markdown :where(th, td) {
+  padding: 0.4em 0.6em;
+}

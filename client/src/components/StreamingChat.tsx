@@ -6,9 +6,13 @@ import {
   Copy,
   Globe,
   Loader2,
+  Mic,
+  MicOff,
   RotateCcw,
   Send,
   Square,
+  Type,
+  Volume2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { trpc } from "@/lib/trpc";
@@ -29,6 +33,59 @@ interface StreamingChatProps {
   onFirstExchange?: (firstUserText: string) => void;
   /** "card" = homepage card look, "page" = full-height chat page look. */
   variant?: "card" | "page";
+}
+
+// --- Web Speech API (free, built into Chrome/Edge/Safari) ---
+interface SpeechRecognitionResultItem {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultItem>;
+}
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as Record<string, unknown>;
+  return (
+    (w.SpeechRecognition as SpeechRecognitionCtor) ||
+    (w.webkitSpeechRecognition as SpeechRecognitionCtor) ||
+    null
+  );
+}
+
+/** Plain text for text-to-speech: no markdown, links, sources, emoji. */
+export function cleanTextForSpeech(content: string): string {
+  let text = content;
+  // Drop the server sources block and everything after it.
+  text = text.split(/\n\s*(সূত্র|Sources)\s*:/)[0];
+  text = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[#>*_`~|]/g, " ")
+    .replace(/^\s*[-•]\s*/gm, "")
+    .replace(
+      /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+  return text;
 }
 
 /**
@@ -56,6 +113,33 @@ export function StreamingChat({
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  // Readable text sizes: "normal" is already large (17px mobile /
+  // 18px desktop); "large" goes further for low-vision readers.
+  const [textSize, setTextSize] = useState<"normal" | "large">(() => {
+    try {
+      return window.localStorage.getItem("fidarar-chat-text-size") ===
+        "large"
+        ? "large"
+        : "normal";
+    } catch {
+      return "normal";
+    }
+  });
+  const toggleTextSize = () => {
+    setTextSize(prev => {
+      const next = prev === "large" ? "normal" : "large";
+      try {
+        window.localStorage.setItem("fidarar-chat-text-size", next);
+      } catch {
+        // Storage unavailable; choice still applies for this session.
+      }
+      return next;
+    });
+  };
+  const messageTextClass =
+    textSize === "large"
+      ? "text-[19px] leading-[1.75] sm:text-[20px]"
+      : "text-[17px] leading-[1.7] sm:text-[18px]";
   const abortRef = useRef<AbortController | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -241,6 +325,9 @@ export function StreamingChat({
   const send = (rawText: string) => {
     const text = rawText.trim();
     if (!text || streaming) return;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeakingIndex(null);
+    if (listening) stopListening();
     setInput("");
     const base = [...messages, { role: "user" as const, content: text }];
     void streamReply(text, base, false);
@@ -270,7 +357,143 @@ export function StreamingChat({
     }
   };
 
+  // --- Voice input (mic) ---
+  const [micSupported] = useState(() => getSpeechRecognitionCtor() !== null);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const dictationBaseRef = useRef("");
+
+  const stopListening = () => {
+    recognitionRef.current?.stop();
+  };
+
+  const startListening = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor || listening) return;
+    setVoiceError(null);
+    const recognition = new Ctor();
+    recognition.lang = lang === "bn" ? "bn-BD" : "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    dictationBaseRef.current = input ? `${input.trimEnd()} ` : "";
+    recognition.onresult = e => {
+      let transcript = "";
+      for (let i = 0; i < e.results.length; i++) {
+        transcript += e.results[i][0].transcript;
+      }
+      setInput(dictationBaseRef.current + transcript);
+    };
+    recognition.onerror = e => {
+      setListening(false);
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        setVoiceError(
+          t(
+            "Microphone permission was denied. Allow the microphone in your browser settings to use voice input.",
+            "মাইক্রোফোনের অনুমতি দেওয়া হয়নি। ভয়েসে লিখতে ব্রাউজারের সেটিংসে মাইক্রোফোনের অনুমতি দাও।"
+          )
+        );
+      } else if (e.error === "no-speech") {
+        setVoiceError(
+          t(
+            "Nothing was heard. Tap the mic and speak again.",
+            "কিছু শোনা যায়নি। মাইকে চাপ দিয়ে আবার বলো।"
+          )
+        );
+      } else if (e.error !== "aborted") {
+        setVoiceError(
+          t(
+            "Voice input could not start. Please type instead.",
+            "ভয়েস চালু করা যায়নি। লিখে পাঠাও।"
+          )
+        );
+      }
+    };
+    recognition.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+      inputRef.current?.focus({ preventScroll: true });
+    };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+  };
+
+  // --- Voice output (listen to a reply) ---
+  const [ttsSupported] = useState(
+    () => typeof window !== "undefined" && "speechSynthesis" in window
+  );
+  const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+
+  const stopSpeaking = () => {
+    window.speechSynthesis?.cancel();
+    setSpeakingIndex(null);
+  };
+
+  const speakMessage = (content: string, index: number) => {
+    if (!ttsSupported) return;
+    if (speakingIndex === index) {
+      stopSpeaking();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const text = cleanTextForSpeech(content);
+    if (!text) return;
+    const isBangla = /[\u0980-\u09FF]/.test(text);
+    const voices = window.speechSynthesis.getVoices();
+    const voice =
+      voices.find(v =>
+        v.lang.toLowerCase().startsWith(isBangla ? "bn" : "en")
+      ) ?? null;
+    // Split into sentence-sized chunks; long single utterances stall
+    // in some browsers.
+    const chunks =
+      text.match(/[^।.!?\n]+[।.!?]?/g)?.map(c => c.trim()).filter(Boolean) ??
+      [text];
+    setSpeakingIndex(index);
+    chunks.forEach((chunk, i) => {
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      utterance.lang = isBangla ? "bn-BD" : "en-US";
+      if (voice) utterance.voice = voice;
+      utterance.rate = 1;
+      if (i === chunks.length - 1) {
+        utterance.onend = () => setSpeakingIndex(null);
+        utterance.onerror = () => setSpeakingIndex(null);
+      }
+      window.speechSynthesis.speak(utterance);
+    });
+  };
+
+  // Stop voice activity when leaving the chat.
+  useEffect(() => {
+    if (ttsSupported) window.speechSynthesis.getVoices();
+    return () => {
+      recognitionRef.current?.abort();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const isPage = variant === "page";
+
+  const textSizeButton = (
+    <button
+      type="button"
+      onClick={toggleTextSize}
+      aria-pressed={textSize === "large"}
+      aria-label={t("Change text size", "লেখার আকার বদলাও")}
+      className="flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+    >
+      <Type className="h-4 w-4 shrink-0 text-muted-foreground" />
+      {textSize === "large"
+        ? t("Text: Large", "লেখা: বড়")
+        : t("Text: Normal", "লেখা: সাধারণ")}
+    </button>
+  );
 
   return (
     <div
@@ -291,17 +514,19 @@ export function StreamingChat({
             <Badge variant="secondary">{t("Demo mode", "ডেমো মোড")}</Badge>
           )}
           {aiMode === "live" && <Badge>{t("Live AI", "লাইভ AI")}</Badge>}
+          {textSizeButton}
         </div>
       )}
 
       {isPage && (
         <div className="border-b border-border px-4 py-2">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
             <ModelSelector
               variants={model.variants}
               selected={model.selected}
               onSelect={model.setVariant}
             />
+            {textSizeButton}
           </div>
         </div>
       )}
@@ -324,7 +549,7 @@ export function StreamingChat({
         <div className={isPage ? "mx-auto max-w-3xl space-y-4" : "space-y-3"}>
           {messages.length === 0 && (
             <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground sm:text-[17px]">
                 {t(
                   "Ask anything — in English or Bangla.",
                   "যেকোনো কিছু জিজ্ঞেস করো — বাংলায় বা ইংরেজিতে।"
@@ -336,7 +561,7 @@ export function StreamingChat({
                     key={prompt}
                     type="button"
                     onClick={() => send(prompt)}
-                    className="min-h-11 rounded-full border border-border bg-background px-3.5 py-2 text-left text-[13px] leading-snug text-foreground transition-colors hover:bg-accent"
+                    className="min-h-11 rounded-full border border-border bg-background px-4 py-2.5 text-left text-[15px] leading-snug text-foreground transition-colors hover:bg-accent"
                   >
                     {prompt}
                   </button>
@@ -351,21 +576,23 @@ export function StreamingChat({
                 className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed sm:max-w-[80%] ${
+                  className={`min-w-0 rounded-2xl px-4 py-3 ${messageTextClass} ${
                     message.role === "user"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-foreground"
+                      ? "max-w-[88%] bg-primary text-primary-foreground sm:max-w-[80%]"
+                      : "max-w-[94%] bg-muted text-foreground sm:max-w-[88%]"
                   }`}
                 >
                   {message.role === "assistant" ? (
                     message.content ? (
-                      <Streamdown>{message.content}</Streamdown>
+                      <div className="chat-markdown">
+                        <Streamdown>{message.content}</Streamdown>
+                      </div>
                     ) : (
                       <span className="flex items-center gap-2 text-muted-foreground">
                         {searching ? (
-                          <Globe className="h-4 w-4 animate-pulse" />
+                          <Globe className="h-5 w-5 shrink-0 animate-pulse" />
                         ) : (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-5 w-5 shrink-0 animate-spin" />
                         )}
                         {searching
                           ? t("Searching the web…", "ওয়েবে খুঁজছি…")
@@ -394,12 +621,38 @@ export function StreamingChat({
                       ) : (
                         <Copy className="h-4 w-4" />
                       )}
-                      <span className="ml-1 text-xs">
+                      <span className="ml-1 text-sm">
                         {copiedIndex === index
                           ? t("Copied", "কপি হয়েছে")
                           : t("Copy", "কপি")}
                       </span>
                     </Button>
+                    {ttsSupported && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-11 px-2.5 text-muted-foreground"
+                        onClick={() => speakMessage(message.content, index)}
+                        aria-label={
+                          speakingIndex === index
+                            ? t("Stop listening", "শোনা থামাও")
+                            : t("Listen to reply", "উত্তর শোনো")
+                        }
+                        aria-pressed={speakingIndex === index}
+                      >
+                        {speakingIndex === index ? (
+                          <Square className="h-4 w-4" />
+                        ) : (
+                          <Volume2 className="h-5 w-5" />
+                        )}
+                        <span className="ml-1 text-sm">
+                          {speakingIndex === index
+                            ? t("Stop", "থামাও")
+                            : t("Listen", "শোনো")}
+                        </span>
+                      </Button>
+                    )}
                     {index === messages.length - 1 && (
                       <Button
                         type="button"
@@ -410,7 +663,7 @@ export function StreamingChat({
                         aria-label={t("Regenerate reply", "আবার উত্তর নাও")}
                       >
                         <RotateCcw className="h-4 w-4" />
-                        <span className="ml-1 text-xs">
+                        <span className="ml-1 text-sm">
                           {t("Regenerate", "আবার উত্তর")}
                         </span>
                       </Button>
@@ -422,7 +675,7 @@ export function StreamingChat({
 
           {error && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5">
-              <p className="text-sm text-destructive">{error}</p>
+              <p className="text-base text-destructive">{error}</p>
               <Button
                 type="button"
                 size="sm"
@@ -464,8 +717,33 @@ export function StreamingChat({
               rows={1}
               placeholder={t("Ask FIDARAR AI…", "FIDARAR AI-কে জিজ্ঞেস করো…")}
               aria-label={t("Your message", "তোমার বার্তা")}
-              className="max-h-36 min-h-11 flex-1 resize-none rounded-xl border border-input bg-background px-3.5 py-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring sm:text-sm"
+              className="max-h-36 min-h-11 flex-1 resize-none rounded-xl border border-input bg-background px-4 py-3 text-[17px] leading-normal text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
             />
+            {micSupported && !streaming && (
+              <Button
+                type="button"
+                size="icon"
+                variant={listening ? "destructive" : "outline"}
+                className={`min-h-11 min-w-11 shrink-0 ${listening ? "animate-pulse" : ""}`}
+                onClick={listening ? stopListening : startListening}
+                aria-label={
+                  listening
+                    ? t("Stop voice input", "ভয়েস থামাও")
+                    : t("Voice input", "ভয়েসে লেখো")
+                }
+                aria-pressed={listening}
+                title={t(
+                  "Voice input uses your browser's speech service",
+                  "ভয়েসে ব্রাউজারের নিজস্ব সার্ভিস ব্যবহার হয়"
+                )}
+              >
+                {listening ? (
+                  <MicOff className="h-5 w-5" />
+                ) : (
+                  <Mic className="h-5 w-5" />
+                )}
+              </Button>
+            )}
             {streaming ? (
               <Button
                 type="button"
@@ -489,11 +767,30 @@ export function StreamingChat({
               </Button>
             )}
           </div>
-          <p className="mt-2 text-center text-[11px] leading-snug text-muted-foreground">
+          {listening && (
+            <p
+              className="mt-2 flex items-center justify-center gap-2 text-base font-medium text-destructive"
+              aria-live="polite"
+            >
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />
+              {t("Listening… speak now", "শুনছি… এখন বলো")}
+            </p>
+          )}
+          {voiceError && !listening && (
+            <p className="mt-2 text-center text-sm text-destructive">
+              {voiceError}
+            </p>
+          )}
+          <p className="mt-2 text-center text-[13px] leading-snug text-muted-foreground">
             {t(
               "FIDARAR AI can make mistakes. Check important information.",
               "FIDARAR AI ভুল করতে পারে। গুরুত্বপূর্ণ তথ্য যাচাই করে নাও।"
             )}
+            {micSupported &&
+              t(
+                " Voice uses your browser's speech service.",
+                " ভয়েসে ব্রাউজারের নিজস্ব সার্ভিস ব্যবহার হয়।"
+              )}
           </p>
         </div>
       </form>
