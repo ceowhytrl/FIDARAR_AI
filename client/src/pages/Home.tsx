@@ -91,7 +91,7 @@ export default function Home() {
           )}
         </p>
         {isAuthenticated ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">
             {t("Welcome back", "আবার স্বাগতম")}
             {user?.name ? `, ${user.name}` : ""}.
           </p>
@@ -115,15 +115,15 @@ export default function Home() {
         <DemoChat />
       </section>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <section className="grid grid-cols-3 gap-2 sm:gap-4">
         {features.map(feature => {
           const Icon = feature.icon;
           return (
             <Link key={feature.title} href={feature.href}>
-              <Card className="h-full cursor-pointer space-y-2 p-5 transition-colors hover:bg-accent">
-                <Icon className="h-7 w-7 text-primary" />
-                <h2 className="font-semibold">{feature.title}</h2>
-                <p className="text-sm text-muted-foreground">
+              <Card className="h-full cursor-pointer space-y-1.5 p-3 transition-colors hover:bg-accent sm:space-y-2 sm:p-5">
+                <Icon className="h-5 w-5 text-primary sm:h-7 sm:w-7" />
+                <h2 className="text-sm font-semibold leading-tight sm:text-base">{feature.title}</h2>
+                <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">
                   {feature.description}
                 </p>
               </Card>
