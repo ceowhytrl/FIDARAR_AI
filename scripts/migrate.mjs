@@ -37,6 +37,18 @@ const ALREADY_APPLIED = new Set([
 
 try {
   console.log("[migrate] Applying database migrations...");
+  // Create the target database if it does not exist yet (fresh TiDB cluster).
+  const dbName = decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
+  if (/^[A-Za-z0-9_]+$/.test(dbName)) {
+    const admin = await mysql.createConnection({
+      uri: url.replace(/\/[^/]*$/, "/"),
+      ...(needsSsl
+        ? { ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true } }
+        : {}),
+    });
+    await admin.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\``);
+    await admin.end();
+  }
   await pool.query(
     "CREATE TABLE IF NOT EXISTS `__drizzle_migrations` (" +
       "`id` serial PRIMARY KEY, `hash` text NOT NULL, `created_at` bigint)",
