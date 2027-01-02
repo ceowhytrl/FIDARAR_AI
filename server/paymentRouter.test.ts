@@ -14,13 +14,13 @@ describe("paymentRouter", () => {
           id: "pro",
           name: "Pro",
           price: 99,
-          features: ["Unlimited chat", "500 messages/month"],
+          features: ["Unlimited chat", "1000 messages/month"],
         },
         {
           id: "premium",
           name: "Premium",
           price: 299,
-          features: ["Everything", "10,000 messages/month"],
+          features: ["Everything", "3,000 messages/month"],
         },
       ];
 

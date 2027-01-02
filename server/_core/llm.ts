@@ -369,7 +369,8 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.tool_choice = normalizedToolChoice;
   }
 
-  payload.max_tokens = params.maxTokens ?? params.max_tokens ?? 4096;
+  // Cost guard: cap default answer length so plan pricing stays profitable.
+  payload.max_tokens = params.maxTokens ?? params.max_tokens ?? 2048;
 
   const normalizedResponseFormat = normalizeResponseFormat({
     responseFormat,

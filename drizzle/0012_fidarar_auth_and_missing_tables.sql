@@ -364,5 +364,5 @@ ALTER TABLE `conversationShares` ADD CONSTRAINT `conversationShares_ownerId_user
 ALTER TABLE `conversationShares` ADD CONSTRAINT `conversationShares_sharedWithUserId_users_id_fk` FOREIGN KEY (`sharedWithUserId`) REFERENCES `users`(`id`) ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 INSERT IGNORE INTO `subscriptionPlans` (`name`, `slug`, `description`, `price`, `currency`, `billingCycle`, `features`, `isActive`) VALUES
 ('Free', 'free', 'Basic chat to get started', 0, 'BDT', 'monthly', '["50 messages/month","One AI personality"]', true),
-('Pro', 'pro', 'For regular use', 99, 'BDT', 'monthly', '["500 messages/month","All AI personalities","Conversation sharing"]', true),
-('Premium', 'premium', 'For heavy use', 299, 'BDT', 'monthly', '["10000 messages/month","Custom AI prompts","Priority support"]', true);
+('Pro', 'pro', 'For regular use', 299, 'BDT', 'monthly', '["1000 messages/month","All AI personalities","Conversation sharing"]', true),
+('Premium', 'premium', 'For heavy use', 999, 'BDT', 'monthly', '["3000 messages/month","Custom AI prompts","Priority support"]', true);

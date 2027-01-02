@@ -12,7 +12,7 @@ Chat, learn, and create in English and Bangla (বাংলা).
   signed session cookies). Needs `DATABASE_URL` + `JWT_SECRET`.
 - **Saved conversations, templates, community, challenges, notifications** —
   need the database.
-- **Plans & payment** — Free / Pro (৳99/month) / Premium (৳299/month).
+- **Plans & payment** — Free / Pro (৳299/month) / Premium (৳999/month).
   Paid plans activate only after a verified payment via SSLCommerz or Stripe;
   until those keys are set, the app says so honestly instead of faking success.
 

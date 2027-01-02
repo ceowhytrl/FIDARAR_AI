@@ -287,8 +287,8 @@ export async function createOrUpdateSubscription(
   } else {
     const messageLimits: Record<string, number> = {
       free: 50,
-      pro: 500,
-      premium: 10000,
+      pro: 1000,
+      premium: 3000,
     };
 
     return db.insert(premiumSubscriptions).values({

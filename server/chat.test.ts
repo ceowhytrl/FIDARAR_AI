@@ -191,14 +191,14 @@ describe("Advanced Features", () => {
       expect(freePlan.messageLimit).toBe(50);
     });
 
-    it("should have pro plan with 500 messages", async () => {
-      const proPlan = { messageLimit: 500 };
-      expect(proPlan.messageLimit).toBe(500);
+    it("should have pro plan with 1000 messages", async () => {
+      const proPlan = { messageLimit: 1000 };
+      expect(proPlan.messageLimit).toBe(1000);
     });
 
-    it("should have premium plan with 10000 messages", async () => {
-      const premiumPlan = { messageLimit: 10000 };
-      expect(premiumPlan.messageLimit).toBe(10000);
+    it("should have premium plan with 3000 messages", async () => {
+      const premiumPlan = { messageLimit: 3000 };
+      expect(premiumPlan.messageLimit).toBe(3000);
     });
 
     it("should track message usage", async () => {

@@ -607,8 +607,8 @@ export async function createPaymentInvoice(
  */
 const FALLBACK_PLANS = [
   { id: 1, name: "Free", slug: "free", description: "Basic chat to get started", price: "0", currency: "BDT", billingCycle: "monthly" as const, features: ["50 messages/month", "One AI personality"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
-  { id: 2, name: "Pro", slug: "pro", description: "For regular use", price: "99", currency: "BDT", billingCycle: "monthly" as const, features: ["500 messages/month", "All AI personalities", "Conversation sharing"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
-  { id: 3, name: "Premium", slug: "premium", description: "For heavy use", price: "299", currency: "BDT", billingCycle: "monthly" as const, features: ["10000 messages/month", "Custom AI prompts", "Priority support"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
+  { id: 2, name: "Pro", slug: "pro", description: "For regular use", price: "299", currency: "BDT", billingCycle: "monthly" as const, features: ["1000 messages/month", "All AI personalities", "Conversation sharing"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
+  { id: 3, name: "Premium", slug: "premium", description: "For heavy use", price: "999", currency: "BDT", billingCycle: "monthly" as const, features: ["3000 messages/month", "Custom AI prompts", "Priority support"], videoLimit: 0, videoDuration: 0, videoQuality: "480p", imageLimit: 0, isActive: true, createdAt: new Date(0), updatedAt: new Date(0) },
 ];
 
 export async function getSubscriptionPlans() {
