@@ -98,7 +98,7 @@ export const multiAiRouter = router({
                 {
                   role: "system",
                   content:
-                    "You are FIDARAR AI, an AI assistant by WHYTRL. Answer helpfully and concisely in the same language as the user.",
+                    "You are FIDARAR AI, an AI assistant by WHYTRL. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else. Answer helpfully and concisely in the same language as the user.",
                 },
                 { role: "user", content: input.question },
               ],
