@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Check,
   Copy,
+  Globe,
   Loader2,
   RotateCcw,
   Send,
@@ -51,6 +52,7 @@ export function StreamingChat({
   );
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -129,6 +131,7 @@ export function StreamingChat({
     regenerate: boolean
   ) => {
     setError(null);
+    setSearching(false);
     setStreaming(true);
     nearBottomRef.current = true;
     setMessages([...baseMessages, { role: "assistant", content: "" }]);
@@ -179,7 +182,10 @@ export function StreamingChat({
               mode?: "live" | "demo";
               message?: string;
             };
-            if (event.type === "delta" && event.text) {
+            if (event.type === "searching") {
+              setSearching(true);
+            } else if (event.type === "delta" && event.text) {
+              setSearching(false);
               received += event.text;
               const snapshot = received;
               setMessages([
@@ -225,6 +231,7 @@ export function StreamingChat({
         );
       }
     } finally {
+      setSearching(false);
       setStreaming(false);
       abortRef.current = null;
       inputRef.current?.focus({ preventScroll: true });
@@ -355,8 +362,14 @@ export function StreamingChat({
                       <Streamdown>{message.content}</Streamdown>
                     ) : (
                       <span className="flex items-center gap-2 text-muted-foreground">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        {t("Thinking…", "ভাবছি…")}
+                        {searching ? (
+                          <Globe className="h-4 w-4 animate-pulse" />
+                        ) : (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        )}
+                        {searching
+                          ? t("Searching the web…", "ওয়েবে খুঁজছি…")
+                          : t("Thinking…", "ভাবছি…")}
                       </span>
                     )
                   ) : (

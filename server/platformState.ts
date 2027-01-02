@@ -8,8 +8,18 @@
  * counters only move when real requests happen.
  */
 
-export type FeatureKey = "websiteBuilder" | "aiAgent" | "multiAi" | "guestChat";
-export type UsageKey = "chat" | "websiteBuilder" | "aiAgent" | "multiAi";
+export type FeatureKey =
+  | "websiteBuilder"
+  | "aiAgent"
+  | "multiAi"
+  | "guestChat"
+  | "webSearch";
+export type UsageKey =
+  | "chat"
+  | "websiteBuilder"
+  | "aiAgent"
+  | "multiAi"
+  | "webSearch";
 
 export interface PlatformSettings {
   maintenance: boolean;
@@ -27,6 +37,7 @@ const settings: PlatformSettings = {
     aiAgent: true,
     multiAi: true,
     guestChat: true,
+    webSearch: true,
   },
   guestRateLimitPer10Min: 30,
 };
@@ -115,6 +126,7 @@ const usage: Record<UsageKey, UsageBucket> = {
   websiteBuilder: freshBucket(),
   aiAgent: freshBucket(),
   multiAi: freshBucket(),
+  webSearch: freshBucket(),
 };
 
 function freshBucket(): UsageBucket {
@@ -207,6 +219,7 @@ export function resetPlatformStateForTests() {
     aiAgent: true,
     multiAi: true,
     guestChat: true,
+    webSearch: true,
   };
   settings.guestRateLimitPer10Min = 30;
   for (const key of Object.keys(usage) as UsageKey[]) usage[key] = freshBucket();

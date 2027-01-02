@@ -241,6 +241,7 @@ export function registerAdminPanel(app: Express) {
             aiAgent: z.boolean().optional(),
             multiAi: z.boolean().optional(),
             guestChat: z.boolean().optional(),
+            webSearch: z.boolean().optional(),
           })
           .optional(),
         guestRateLimitPer10Min: z.number().int().min(1).max(500).optional(),

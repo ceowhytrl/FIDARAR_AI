@@ -16,6 +16,12 @@ import {
   recordUsage,
 } from "./platformState.js";
 import { checkRateLimit } from "./routers/featureGuard.js";
+import { fidararSystemPrompt } from "./fidararPrompt.js";
+import {
+  formatSearchContext,
+  searchWeb,
+  shouldSearchWeb,
+} from "./webSearch.js";
 import {
   addMessage,
   getConversationById,
@@ -31,21 +37,12 @@ import {
  * both messages are saved, exactly like chat.sendMessage.
  *
  * Events (one JSON object per SSE data frame):
+ *   { type: "searching" }          web search started (factual question)
  *   { type: "delta", text }        token chunk
  *   { type: "done", mode }         mode: "live" | "demo"
  *   { type: "error", message }     friendly bilingual message, no raw detail
  */
 
-const personalityPrompts: Record<string, string> = {
-  friendly:
-    "You are FIDARAR AI, a friendly and warm AI assistant by WHYTRL. Be conversational and approachable. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-  professional:
-    "You are FIDARAR AI, a professional and formal AI assistant by WHYTRL. Be concise and business-like. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-  teacher:
-    "You are FIDARAR AI, an educational AI assistant by WHYTRL. Explain concepts clearly and provide examples. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-  creative:
-    "You are FIDARAR AI, a creative and imaginative AI assistant by WHYTRL. Think outside the box and be innovative. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-};
 
 const bodySchema = z.object({
   message: z.string().min(1).max(4000),
@@ -177,7 +174,11 @@ export function registerChatStream(app: Express) {
     };
 
     const abort = new AbortController();
-    req.on("close", () => abort.abort());
+    // res close = client really disconnected. (req close fires as
+    // soon as the request body is read, which would abort searches.)
+    res.on("close", () => {
+      if (!res.writableEnded) abort.abort();
+    });
 
     let fullText = "";
     try {
@@ -194,6 +195,24 @@ export function registerChatStream(app: Express) {
         });
       } else if (!isAiConfigured()) {
         fullText = demoReply(message);
+        // Even in demo mode, factual questions get real source links.
+        if (platform.features.webSearch && shouldSearchWeb(message)) {
+          send({ type: "searching" });
+          const searchStartedAt = Date.now();
+          const outcome = await searchWeb(message, language).catch(() => null);
+          recordUsage(
+            "webSearch",
+            outcome && outcome.results.length > 0 ? "success" : "failure",
+            Date.now() - searchStartedAt
+          );
+          if (outcome && outcome.results.length > 0) {
+            const label = language === "bn" ? "সূত্র:" : "Sources:";
+            fullText += `\n\n${label}\n${outcome.results
+              .slice(0, 4)
+              .map(r => `- [${r.title}](${r.url})`)
+              .join("\n")}`;
+          }
+        }
         // Chunk the demo reply so the UI streams the same way.
         for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
           if (abort.signal.aborted) break;
@@ -202,19 +221,36 @@ export function registerChatStream(app: Express) {
         recordUsage("chat", "success", Date.now() - chatStartedAt);
         send({ type: "done", mode: "demo" });
       } else {
-        const systemPrompt =
-          personalityPrompts[personality || "friendly"] ||
-          personalityPrompts.friendly;
         const llmHistory = savedHistory
           ? savedHistory
           : [...(history ?? []), { role: "user" as const, content: message }];
+        // Web-search grounding for factual / current questions.
+        let searchContext = "";
+        if (platform.features.webSearch && shouldSearchWeb(message)) {
+          send({ type: "searching" });
+          const searchStartedAt = Date.now();
+          const outcome = await searchWeb(message, language).catch(
+            () => null
+          );
+          recordUsage(
+            "webSearch",
+            outcome && outcome.results.length > 0 ? "success" : "failure",
+            Date.now() - searchStartedAt
+          );
+          if (outcome) {
+            searchContext = formatSearchContext(outcome.results, language);
+          }
+        }
         for await (const delta of streamLLM(
           {
             messages: [
               {
                 role: "system",
-                content: `${systemPrompt} Respond in the same language as the user (Bengali or English).`,
+                content: fidararSystemPrompt(personality),
               },
+              ...(searchContext
+                ? [{ role: "system" as const, content: searchContext }]
+                : []),
               ...llmHistory,
             ],
             variant: variantId,

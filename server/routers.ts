@@ -53,6 +53,28 @@ import { conversationMemoryRouter } from "./conversationMemory.js";
 import { sslcommerzPaymentRouter } from "./sslcommerzPaymentRouter.js";
 import { refundRouter } from "./refundRouter.js";
 import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm.js";
+import { fidararSystemPrompt } from "./fidararPrompt.js";
+import {
+  formatSearchContext,
+  searchWeb,
+  shouldSearchWeb,
+} from "./webSearch.js";
+import { getPlatformSettings, recordUsage } from "./platformState.js";
+
+/** Web-search context for factual questions; "" when not needed. */
+async function searchContextFor(message: string): Promise<string> {
+  if (!getPlatformSettings().features.webSearch) return "";
+  if (!shouldSearchWeb(message)) return "";
+  const language: "en" | "bn" = /[\u0980-\u09FF]/.test(message) ? "bn" : "en";
+  const startedAt = Date.now();
+  const outcome = await searchWeb(message, language).catch(() => null);
+  recordUsage(
+    "webSearch",
+    outcome && outcome.results.length > 0 ? "success" : "failure",
+    Date.now() - startedAt
+  );
+  return outcome ? formatSearchContext(outcome.results, language) : "";
+}
 import { TRPCError } from "@trpc/server";
 import { isPaymentConfigured } from "./_core/env.js";
 import { aiModelsRouter } from "./aiModelsRouter.js";
@@ -77,12 +99,6 @@ import { multiAiRouter } from "./routers/multiAiRouter.js";
 import { modelStatusRouter } from "./routers/modelStatusRouter.js";
 import { creditDeductionRouter } from "./routers/creditDeductionRouter.js";
 
-const personalityPrompts: Record<string, string> = {
-  friendly: "You are FIDARAR AI, a friendly and warm AI assistant by WHYTRL. Be conversational and approachable. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-  professional: "You are FIDARAR AI, a professional and formal AI assistant by WHYTRL. Be concise and business-like. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-  teacher: "You are FIDARAR AI, an educational AI assistant by WHYTRL. Explain concepts clearly and provide examples. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-  creative: "You are FIDARAR AI, a creative and imaginative AI assistant by WHYTRL. Think outside the box and be innovative. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else.",
-};
 
 async function requireOwnedConversation(conversationId: number, userId: number) {
   const conversation = await getConversationById(conversationId);
@@ -156,15 +172,18 @@ export const appRouter = router({
             mode: "demo" as const,
           };
         }
+        const searchContext = await searchContextFor(input.message);
         let response;
         try {
           response = await invokeLLM({
             messages: [
               {
                 role: "system",
-                content:
-                  "You are FIDARAR AI, an AI assistant by WHYTRL. Official WHYTRL links you know and must share directly when asked: WHYTRL website https://whytrl.vercel.app, FIDARAR AI https://fidararai.vercel.app, WHYTRL Code https://whytrl-code.vercel.app, TRILLIONER LINK https://trillionerlink.vercel.app. Never say you cannot share links or tell the user to Google WHYTRL — give the link. You cannot browse the live internet for other websites, but you can always share links you know and help with everything else. Respond in the same language as the user (Bengali or English).",
+                content: fidararSystemPrompt(),
               },
+              ...(searchContext
+                ? [{ role: "system" as const, content: searchContext }]
+                : []),
               ...(input.history ?? []),
               { role: "user", content: input.message },
             ],
@@ -218,16 +237,16 @@ export const appRouter = router({
           content: msg.content,
         }));
 
-        const personalityPrompt =
-          personalityPrompts[input.personality || "friendly"] ||
-          personalityPrompts.friendly;
-
+        const searchContext = await searchContextFor(input.message);
         const response = await invokeLLM({
           messages: [
             {
               role: "system",
-              content: `${personalityPrompt} Respond in the same language as the user (Bengali or English).`,
+              content: fidararSystemPrompt(input.personality),
             },
+            ...(searchContext
+              ? [{ role: "system" as const, content: searchContext }]
+              : []),
             ...llmMessages,
           ],
         });

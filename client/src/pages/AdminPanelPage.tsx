@@ -63,6 +63,7 @@ type Overview = {
       aiAgent: boolean;
       multiAi: boolean;
       guestChat: boolean;
+      webSearch: boolean;
     };
     guestRateLimitPer10Min: number;
   };
@@ -488,7 +489,9 @@ export default function AdminPanelPage() {
                         ? t("Website builder", "ওয়েবসাইট বিল্ডার")
                         : row.key === "aiAgent"
                           ? t("AI Agent steps", "AI এজেন্ট ধাপ")
-                          : t("Model compare", "মডেল তুলনা")}
+                          : row.key === "webSearch"
+                            ? t("Web searches", "ওয়েব সার্চ")
+                            : t("Model compare", "মডেল তুলনা")}
                   </h3>
                   <p className="text-sm">
                     {t("Today", "আজ")}: {row.today} · {t("Total", "মোট")}:{" "}
@@ -546,6 +549,7 @@ export default function AdminPanelPage() {
                   ["websiteBuilder", t("Website builder", "ওয়েবসাইট বিল্ডার")],
                   ["aiAgent", t("AI Agent", "AI এজেন্ট")],
                   ["multiAi", t("Model compare", "মডেল তুলনা")],
+                  ["webSearch", t("Web search in chat", "চ্যাটে ওয়েব সার্চ")],
                 ] as const
               ).map(([key, label]) => (
                 <li
