@@ -146,11 +146,7 @@ export default function Home() {
       <footer className="space-y-2 border-t border-border pt-6 text-center text-sm text-muted-foreground">
         <p>
           FIDARAR AI {t("by", "—")}{" "}
-          <span className="font-medium text-foreground">WHYTRL</span>{" "}
-          {t(
-            "(Why Technology And Research Labs)",
-            "(Why Technology And Research Labs)"
-          )}
+<span className="font-medium text-foreground">WHYTRL</span>
         </p>
         <p className="space-x-4">
           <Link href="/terms" className="underline">
