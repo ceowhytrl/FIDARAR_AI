@@ -86,7 +86,7 @@ export function buildSearchQuery(message: string): string {
       ""
     )
     // Trailing question words hurt full-text search relevance.
-    .replace(/\s+(কোথায়|কী|কি|কে|কবে|কখন|কত|কোনটা)\s*[?।.]?\s*$/i, "")
+    .replace(/\s+(কোথায়|কী|কি|কে|কবে|কখন|কত|কোনটা|সম্পর্কে)\s*[?।.]?\s*$/i, "")
     .replace(/^(what|who|where|when|which)\s+(is|are|was|were)\s+/i, "")
     .trim();
   return q.slice(0, 120);
@@ -303,12 +303,57 @@ export function formatSearchContext(
   );
   const instruction =
     language === "bn"
-      ? "নিচে web search-এর ফলাফল দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও, আর উত্তরের শেষে 'সূত্র:' লিখে ব্যবহৃত source-এর link দাও। ফলাফলে উত্তর না থাকলে নিজের জ্ঞান থেকে উত্তর দাও।"
-      : "Web search results follow. Answer based on them and end with 'Sources:' plus the links you used. If they do not contain the answer, answer from your own knowledge.";
+      ? "নিচে web search-এর ফলাফল দেওয়া হলো। এগুলোর ভিত্তিতে উত্তর দাও। উত্তরের শেষে নিজে 'সূত্র:' block বা source link লিখো না — server নিজেই সূত্র যোগ করে দেয়। 'সূত্র: নিজস্ব জ্ঞান' জাতীয় লাইনও কখনো লিখো না। ফলাফলে উত্তর না থাকলে নিজের জ্ঞান থেকে উত্তর দাও।"
+      : "Web search results follow. Answer based on them. Do NOT write a 'Sources:' block or source links yourself — the server appends the sources automatically. Never write a line like 'Source: own knowledge'. If the results do not contain the answer, answer from your own knowledge.";
   return `${instruction}\n\n${lines.join("\n\n")}`;
 }
 
 /** Test helper. */
 export function clearWebSearchCacheForTests() {
   cache.clear();
+}
+
+/**
+ * The sources block the SERVER appends to an answer (the model
+ * cannot be trusted to cite). Max 3 links, duplicates removed.
+ * Empty string when there are no results — no block, no
+ * "own knowledge" line.
+ */
+export function formatSourcesBlock(
+  results: WebSearchResult[],
+  language: "en" | "bn"
+): string {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const result of results) {
+    const key = result.url.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const title = result.title.replace(/[\[\]]/g, "").trim() || result.url;
+    lines.push(`- [${title}](${result.url})`);
+    if (lines.length >= 3) break;
+  }
+  if (lines.length === 0) return "";
+  const label = language === "bn" ? "সূত্র:" : "Sources:";
+  return `\n\n${label}\n${lines.join("\n")}`;
+}
+
+/**
+ * Remove a sources block the model wrote anyway (it is told not
+ * to), including "সূত্র: নিজস্ব জ্ঞান" lines, so the server block
+ * is the only one. Only a trailing block is removed.
+ */
+export function stripModelSourcesBlock(text: string): string {
+  return text
+    .replace(/\n+\s*(সূত্র|Sources?)\s*:[\s\S]*$/i, "")
+    .trimEnd();
+}
+
+/** Model answer + server sources block (block omitted if none). */
+export function appendSources(
+  answer: string,
+  results: WebSearchResult[],
+  language: "en" | "bn"
+): string {
+  return stripModelSourcesBlock(answer) + formatSourcesBlock(results, language);
 }

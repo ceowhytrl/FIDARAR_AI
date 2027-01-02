@@ -18,10 +18,13 @@ import {
 import { checkRateLimit } from "./routers/featureGuard.js";
 import { fidararSystemPrompt } from "./fidararPrompt.js";
 import {
+  appendSources,
   formatSearchContext,
   searchWeb,
   shouldSearchWeb,
+  type WebSearchResult,
 } from "./webSearch.js";
+import { dateTimeAnswer } from "./dateAnswer.js";
 import {
   addMessage,
   getConversationById,
@@ -182,6 +185,18 @@ export function registerChatStream(app: Express) {
 
     let fullText = "";
     try {
+      // Today's date / day / time: answered by the server clock,
+      // never the model (it guesses wrong years) and never search.
+      const deterministic = dateTimeAnswer(message);
+      if (deterministic) {
+        fullText = deterministic;
+        for (const chunk of fullText.match(/[\s\S]{1,24}/g) ?? []) {
+          if (abort.signal.aborted) break;
+          send({ type: "delta", text: chunk });
+        }
+        recordUsage("chat", "success", Date.now() - chatStartedAt);
+        send({ type: "done", mode: "live" });
+      } else {
       const variantState = variantId
         ? getPublicModelVariants().find(v => v.id === variantId)?.state
         : undefined;
@@ -205,12 +220,8 @@ export function registerChatStream(app: Express) {
             outcome && outcome.results.length > 0 ? "success" : "failure",
             Date.now() - searchStartedAt
           );
-          if (outcome && outcome.results.length > 0) {
-            const label = language === "bn" ? "সূত্র:" : "Sources:";
-            fullText += `\n\n${label}\n${outcome.results
-              .slice(0, 4)
-              .map(r => `- [${r.title}](${r.url})`)
-              .join("\n")}`;
+          if (outcome) {
+            fullText = appendSources(fullText, outcome.results, language);
           }
         }
         // Chunk the demo reply so the UI streams the same way.
@@ -226,6 +237,7 @@ export function registerChatStream(app: Express) {
           : [...(history ?? []), { role: "user" as const, content: message }];
         // Web-search grounding for factual / current questions.
         let searchContext = "";
+        let searchResults: WebSearchResult[] = [];
         if (platform.features.webSearch && shouldSearchWeb(message)) {
           send({ type: "searching" });
           const searchStartedAt = Date.now();
@@ -238,9 +250,25 @@ export function registerChatStream(app: Express) {
             Date.now() - searchStartedAt
           );
           if (outcome) {
+            searchResults = outcome.results;
             searchContext = formatSearchContext(outcome.results, language);
           }
         }
+        // Hold back the tail while streaming: if the model writes
+        // its own সূত্র/Sources block anyway, it must not reach the
+        // user — the server appends the real sources at the end.
+        let flushed = 0;
+        const flushSafe = () => {
+          const marker = fullText.search(/\n\s*(সূত্র|Sources?)\s*:/i);
+          const limit =
+            marker >= 0
+              ? marker
+              : Math.max(flushed, fullText.length - 24);
+          if (limit > flushed) {
+            send({ type: "delta", text: fullText.slice(flushed, limit) });
+            flushed = limit;
+          }
+        };
         for await (const delta of streamLLM(
           {
             messages: [
@@ -258,10 +286,17 @@ export function registerChatStream(app: Express) {
           abort.signal
         )) {
           fullText += delta;
-          send({ type: "delta", text: delta });
+          flushSafe();
+        }
+        if (!abort.signal.aborted) {
+          fullText = appendSources(fullText, searchResults, language);
+          if (fullText.length > flushed) {
+            send({ type: "delta", text: fullText.slice(flushed) });
+          }
         }
         recordUsage("chat", "success", Date.now() - chatStartedAt);
         send({ type: "done", mode: "live" });
+      }
       }
       if (conversationId && fullText && !abort.signal.aborted) {
         await addMessage(conversationId, "assistant", fullText).catch(

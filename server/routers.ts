@@ -55,17 +55,29 @@ import { refundRouter } from "./refundRouter.js";
 import { invokeLLM, demoReply, isAiConfigured } from "./_core/llm.js";
 import { fidararSystemPrompt } from "./fidararPrompt.js";
 import {
+  appendSources,
   formatSearchContext,
   searchWeb,
   shouldSearchWeb,
+  type WebSearchResult,
 } from "./webSearch.js";
+import { dateTimeAnswer } from "./dateAnswer.js";
 import { getPlatformSettings, recordUsage } from "./platformState.js";
 
-/** Web-search context for factual questions; "" when not needed. */
-async function searchContextFor(message: string): Promise<string> {
-  if (!getPlatformSettings().features.webSearch) return "";
-  if (!shouldSearchWeb(message)) return "";
+/**
+ * Web-search grounding for factual questions: context for the
+ * model plus the results, so the server (not the model) appends
+ * the সূত্র/Sources block to the final answer.
+ */
+async function searchFor(message: string): Promise<{
+  context: string;
+  results: WebSearchResult[];
+  language: "en" | "bn";
+}> {
   const language: "en" | "bn" = /[\u0980-\u09FF]/.test(message) ? "bn" : "en";
+  if (!getPlatformSettings().features.webSearch || !shouldSearchWeb(message)) {
+    return { context: "", results: [], language };
+  }
   const startedAt = Date.now();
   const outcome = await searchWeb(message, language).catch(() => null);
   recordUsage(
@@ -73,7 +85,11 @@ async function searchContextFor(message: string): Promise<string> {
     outcome && outcome.results.length > 0 ? "success" : "failure",
     Date.now() - startedAt
   );
-  return outcome ? formatSearchContext(outcome.results, language) : "";
+  return {
+    context: outcome ? formatSearchContext(outcome.results, language) : "",
+    results: outcome?.results ?? [],
+    language,
+  };
 }
 import { TRPCError } from "@trpc/server";
 import { isPaymentConfigured } from "./_core/env.js";
@@ -166,13 +182,23 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
+        const deterministic = dateTimeAnswer(input.message);
+        if (deterministic) {
+          return { assistantMessage: deterministic, mode: "live" as const };
+        }
         if (!isAiConfigured()) {
+          const search = await searchFor(input.message);
           return {
-            assistantMessage: demoReply(input.message),
+            assistantMessage: appendSources(
+              demoReply(input.message),
+              search.results,
+              search.language
+            ),
             mode: "demo" as const,
           };
         }
-        const searchContext = await searchContextFor(input.message);
+        const search = await searchFor(input.message);
+        const searchContext = search.context;
         let response;
         try {
           response = await invokeLLM({
@@ -202,7 +228,7 @@ export const appRouter = router({
         return {
           assistantMessage:
             typeof content === "string"
-              ? content
+              ? appendSources(content, search.results, search.language)
               : "Sorry, there was an issue processing your request.",
           mode: "live" as const,
         };
@@ -220,8 +246,23 @@ export const appRouter = router({
         await requireOwnedConversation(input.conversationId, ctx.user.id);
         await addMessage(input.conversationId, "user", input.message);
 
+        const deterministic = dateTimeAnswer(input.message);
+        if (deterministic) {
+          await addMessage(input.conversationId, "assistant", deterministic);
+          return {
+            userMessage: input.message,
+            assistantMessage: deterministic,
+            mode: "live" as const,
+          };
+        }
+
         if (!isAiConfigured()) {
-          const assistantMessage = demoReply(input.message);
+          const search = await searchFor(input.message);
+          const assistantMessage = appendSources(
+            demoReply(input.message),
+            search.results,
+            search.language
+          );
           await addMessage(input.conversationId, "assistant", assistantMessage);
           return {
             userMessage: input.message,
@@ -237,7 +278,8 @@ export const appRouter = router({
           content: msg.content,
         }));
 
-        const searchContext = await searchContextFor(input.message);
+        const search = await searchFor(input.message);
+        const searchContext = search.context;
         const response = await invokeLLM({
           messages: [
             {
@@ -254,7 +296,7 @@ export const appRouter = router({
         const assistantMessage = (() => {
           const content = response.choices[0]?.message?.content;
           if (typeof content === "string") {
-            return content;
+            return appendSources(content, search.results, search.language);
           }
           return "Sorry, there was an issue processing your request. / মাফি করলাম, আপনার অনুরোধ প্রক্রিয়া করতে সমস্যা হয়েছে।";
         })();
